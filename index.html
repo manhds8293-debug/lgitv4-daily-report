@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LGIT-V4 Daily Report — Tổng hợp quân số &amp; công việc nhà thầu</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-badge">V4</div>
+      <div>
+        <h1>LGIT-V4 Daily Report</h1>
+        <p id="projectSubtitle">LGITV4-TT CHUNG (LG-CM-ZEIT-SUB) · Cập nhật lần cuối: —</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="btnCopySummary" title="Copy tóm tắt gửi Zalo">Copy tóm tắt Zalo</button>
+      <button class="btn" id="btnExportCsv" title="Xuất CSV mở bằng Excel">Xuất CSV</button>
+      <button class="btn" id="btnTheme" title="Đổi giao diện sáng/tối">Giao diện</button>
+      <button class="btn btn-primary" id="btnQuickImport">+ Nhập từ Zalo</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard">Tổng quan</button>
+    <button class="tab" data-tab="import">Nhập báo cáo Zalo</button>
+    <button class="tab" data-tab="git">Đồng bộ Git &amp; Tự động</button>
+  </nav>
+
+  <main class="container">
+    <!-- DASHBOARD -->
+    <section id="panel-dashboard" class="panel active">
+      <div class="toolbar">
+        <div class="date-nav">
+          <button class="btn btn-sm" id="btnPrevDay" title="Ngày trước">&larr;</button>
+          <input type="date" id="filterDate">
+          <button class="btn btn-sm" id="btnNextDay" title="Ngày sau">&rarr;</button>
+          <button class="btn btn-sm" id="btnAllDates">Tất cả ngày</button>
+        </div>
+        <div class="filter-group">
+          <select id="filterContractor">
+            <option value="">Tất cả nhà thầu</option>
+          </select>
+          <input type="text" id="filterSearch" placeholder="Tìm khu vực, trục, công việc...">
+          <button class="btn btn-sm" id="btnToggleView">Dạng bảng</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <h2 class="card-title">
+            <span>Nhân lực theo nhà thầu</span>
+            <span class="muted" id="chartDateLabel"></span>
+          </h2>
+          <div class="chart-box" id="chartByContractor"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">
+            <span>Xu hướng tổng nhân lực theo ngày</span>
+            <span class="muted">Gần nhất</span>
+          </h2>
+          <div class="chart-box" id="chartTrend"></div>
+        </div>
+      </div>
+
+      <div id="reportsContainer"></div>
+    </section>
+
+    <!-- IMPORT ZALO -->
+    <section id="panel-import" class="panel">
+      <div class="import-grid">
+        <div class="card">
+          <h2 class="card-title">Dán tin nhắn từ Zalo (1 hoặc nhiều nhà thầu)</h2>
+          <p class="muted" style="margin-top:0">
+            Hỗ trợ copy nguyên đoạn chat Zalo (tiếng Việt, Hàn, Anh). Có thể phân cách nhiều báo cáo bằng dòng <code>---</code> hoặc để tự tách theo tiêu đề.
+          </p>
+          <div class="field" style="margin-bottom:10px">
+            <label for="fallbackDate">Ngày mặc định (nếu tin nhắn không ghi ngày)</label>
+            <input type="date" id="fallbackDate">
+          </div>
+          <textarea id="zaloInput" rows="16" placeholder="Ví dụ:
+Báo cáo quân số DOOWON
+29/12/2026
+* Total: 25
+* Korean: 4
+* Manager:5
+* Safety :2
+*Worker: 12
+*Signal: 2
+Khu vực làm việc Toà sản xuất 1F.2F.RF
+2F: X16-X22/Y14-Y17
+RF: X13-X24/Y12-Y17
+Công việc
+Lắp ống CD âm sàn cho chiếu sáng, lắp đặt tiếp địa chống sét."></textarea>
+          <div class="stack-row" style="margin-top:10px">
+            <button class="btn btn-primary" id="btnParse">Phân tích tin nhắn</button>
+            <button class="btn" id="btnLoadSample">Nạp mẫu DOOWON + Daemyoung</button>
+            <button class="btn" id="btnClearInput">Xóa</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">
+            <span>Xem trước &amp; chỉnh sửa trước khi lưu</span>
+            <span class="muted" id="previewCount">0 báo cáo</span>
+          </h2>
+          <div id="previewContainer">
+            <div class="empty-state">Dán tin nhắn bên trái rồi bấm <strong>Phân tích tin nhắn</strong>.</div>
+          </div>
+          <div class="stack-row" style="margin-top:10px">
+            <button class="btn btn-primary" id="btnSaveLocal" disabled>Lưu cục bộ (trình duyệt)</button>
+            <button class="btn" id="btnSaveAndPush" disabled>Lưu &amp; Push lên GitHub</button>
+            <button class="btn" id="btnDownloadJson">Tải file reports.json</button>
+          </div>
+          <div id="importStatus"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GIT SYNC -->
+    <section id="panel-git" class="panel">
+      <div class="import-grid">
+        <div class="card">
+          <h2 class="card-title">Kết nối GitHub để tự động cập nhật</h2>
+          <p class="muted" style="margin-top:0">
+            Token chỉ lưu trong <code>localStorage</code> trên máy bạn, không bao giờ gửi vào Git. Dùng Fine-grained PAT có quyền <strong>Contents: Read &amp; Write</strong> cho duy nhất repo này.
+          </p>
+          <div class="field" style="margin-bottom:10px">
+            <label for="ghRepo">Repository (owner/repo)</label>
+            <input type="text" id="ghRepo" placeholder="vd: yourname/lgitv4-daily-report">
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="ghBranch">Branch</label>
+              <input type="text" id="ghBranch" value="main">
+            </div>
+            <div class="field">
+              <label for="ghPath">File dữ liệu</label>
+              <input type="text" id="ghPath" value="data/reports.json">
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:10px">
+            <label for="ghToken">GitHub Personal Access Token</label>
+            <input type="password" id="ghToken" placeholder="github_pat_...">
+          </div>
+          <div class="stack-row">
+            <button class="btn btn-primary" id="btnSaveGitCfg">Lưu cấu hình</button>
+            <button class="btn" id="btnPullGit">Kéo dữ liệu mới nhất</button>
+            <button class="btn" id="btnPushGit">Push dữ liệu hiện tại</button>
+            <button class="btn btn-danger" id="btnClearGitCfg">Xóa token</button>
+          </div>
+          <div id="gitStatus"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">3 cách cập nhật hàng ngày</h2>
+          <ol style="font-size:13px;padding-left:18px;margin:0">
+            <li style="margin-bottom:10px">
+              <strong>Trên Web App (nhanh nhất):</strong> Mở tab <em>Nhập báo cáo Zalo</em>, dán toàn bộ tin nhắn nhóm, kiểm tra số liệu rồi bấm <em>Lưu &amp; Push lên GitHub</em>. GitHub Pages tự rebuild sau ~30 giây.
+            </li>
+            <li style="margin-bottom:10px">
+              <strong>GitHub Actions (tự động từ <code>inbox/</code>):</strong> Tạo hoặc upload file <code>inbox/2026-12-30.txt</code> trên GitHub (hoặc chạy <em>Actions &rarr; Auto Update Daily Reports &rarr; Run workflow</em> rồi dán text trực tiếp). Workflow tự parse, cập nhật <code>data/reports.json</code> và <code>data/summary.csv</code>.
+            </li>
+            <li style="margin-bottom:10px">
+              <strong>Chạy script cục bộ:</strong><br>
+              <code>python scripts/update_report.py --file inbox/2026-12-30.txt --push</code>
+            </li>
+          </ol>
+          <div class="stack-row" style="margin-top:14px">
+            <button class="btn btn-sm" id="btnResetSeed">Khôi phục từ Git/File gốc</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

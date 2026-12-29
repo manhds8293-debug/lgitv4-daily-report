@@ -1,0 +1,57 @@
+name: Auto Update Daily Reports
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'inbox/*.txt'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Ngày báo cáo mặc định (YYYY-MM-DD)'
+        required: false
+        default: ''
+      raw_text:
+        description: 'Dán nội dung tin nhắn Zalo (tùy chọn)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  parse-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Parse Zalo reports
+        env:
+          RAW_TEXT: ${{ github.event.inputs.raw_text }}
+          FALLBACK_DATE: ${{ github.event.inputs.date }}
+        run: |
+          if [ -n "$RAW_TEXT" ]; then
+            if [ -n "$FALLBACK_DATE" ]; then
+              python scripts/update_report.py --text "$RAW_TEXT" --date "$FALLBACK_DATE"
+            else
+              python scripts/update_report.py --text "$RAW_TEXT"
+            fi
+          else
+            python scripts/update_report.py --inbox
+          fi
+
+      - name: Commit updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/reports.json data/summary.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto-update daily reports from Zalo"
+            git push
+          else
+            echo "No new changes to commit."
+          fi

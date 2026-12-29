@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.zalo-profile/
+inbox/*_zalo_raw.txt
+.DS_Store
+Thumbs.db

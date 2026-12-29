@@ -1,0 +1,60 @@
+{
+  "project": "LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)",
+  "updatedAt": "2026-12-29T08:28:04+07:00",
+  "reports": [
+    {
+      "id": "2026-12-29__DOOWON",
+      "date": "2026-12-29",
+      "contractor": "DOOWON",
+      "reportedAt": "07:26",
+      "source": "Zalo",
+      "manpower": {
+        "total": 25,
+        "korean": 4,
+        "manager": 5,
+        "safety": 2,
+        "worker": 12,
+        "signal": 2,
+        "other": 0
+      },
+      "zones": [
+        "Toà sản xuất 1F.2F.RF",
+        "2F: X16-X22/Y14-Y17",
+        "RF: X13-X24/Y12-Y17"
+      ],
+      "tasks": [
+        "Lắp ống CD âm sàn cho chiếu sáng",
+        "Lắp đặt tiếp địa chống sét",
+        "Lắp đặt hệ thống lỗ mở phòng điện"
+      ],
+      "raw": "Báo cáo quân số DOOWON\n29/12/2026\n* Total: 25\n* Korean: 4\n* Manager:5\n* Safety :2\n*Worker: 12\n*Signal: 2\nKhu vực làm việc Toà sản xuất 1F.2F.RF\n2F: X16-X22/Y14-Y17\nRF: X13-X24/Y12-Y17\nCông việc\nLắp ống CD âm sàn cho chiếu sáng,lắp đặt tiếp địa chống sét. Lắp đặt hệ thống lỗ mở phòng điện."
+    },
+    {
+      "id": "2026-12-29__DAEMYOUNG",
+      "date": "2026-12-29",
+      "contractor": "Daemyoung",
+      "reportedAt": "",
+      "source": "Zalo",
+      "manpower": {
+        "total": 17,
+        "korean": 0,
+        "manager": 6,
+        "safety": 0,
+        "worker": 11,
+        "signal": 0,
+        "other": 0
+      },
+      "zones": [
+        "1F tòa 201 (Y3/X6)",
+        "2F/201 (Y4-Y6)",
+        "WWT (Y11/X1)"
+      ],
+      "tasks": [
+        "1F tòa 201 hoàn thiện làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.",
+        "2F/201 đục ống CD cột Y4-Y6.",
+        "WWT làm tiếp địa thông tầng Y11/X1"
+      ],
+      "raw": "2026년 12월 29\nCông ty : Daemyoung\n\nManagers : 6\nWorkers : 11\nJob\n+ 1F tòa 201 hoàn thiện làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.\n+ 2F/201 đục ống CD cột Y4-Y6.\n+ WWT làm tiếp địa thông tầng Y11/X1"
+    }
+  ]
+}
