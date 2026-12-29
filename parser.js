@@ -1,6 +1,15 @@
 (function (root) {
   'use strict';
 
+  var CATEGORIES = ['Ống & box', 'Tiếp địa', 'Lỗ mở phòng điện', 'Khác'];
+  var STATUSES = [
+    { key: 'chua_cap_nhat', label: 'Chưa cập nhật' },
+    { key: 'chua_bat_dau', label: 'Chưa bắt đầu' },
+    { key: 'dang_lam', label: 'Đang làm' },
+    { key: 'hoan_thanh', label: 'Hoàn thành' },
+    { key: 'cho_ho_tro', label: 'Chờ hỗ trợ' }
+  ];
+
   function normalizeWhitespace(text) {
     return (text || '')
       .replace(/\r\n/g, '\n')
@@ -13,15 +22,12 @@
   }
 
   function parseDate(text) {
-    // 2026년 12월 29(일)
     var kr = text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일?/);
     if (kr) return kr[1] + '-' + pad2(kr[2]) + '-' + pad2(kr[3]);
 
-    // YYYY-MM-DD or YYYY/MM/DD or YYYY.MM.DD
     var iso = text.match(/\b(20\d{2})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})\b/);
     if (iso) return iso[1] + '-' + pad2(iso[2]) + '-' + pad2(iso[3]);
 
-    // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
     var dmy = text.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2})\b/);
     if (dmy) return dmy[3] + '-' + pad2(dmy[2]) + '-' + pad2(dmy[1]);
 
@@ -36,7 +42,7 @@
   function parseContractor(lines) {
     var headerPatterns = [
       /(?:công\s*ty|cong\s*ty|company|nhà\s*thầu|nha\s*thau|contractor|sub(?:con)?|업체)\s*[:\-]\s*(.+)/i,
-      /(?:báo\s*cáo\s*(?:quân\s*số|nhân\s*lực|công\s*việc)|daily\s*report|manpower\s*report)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s&._\-]{1,40})/i
+      /(?:báo\s*cáo\s*(?:quân\s*số|nhân\s*lực|công\s*việc)(?:\s*buổi\s*(?:sáng|chiều))?|daily\s*report|manpower\s*report)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s&._\-]{1,40})/i
     ];
 
     for (var i = 0; i < Math.min(lines.length, 8); i++) {
@@ -55,8 +61,6 @@
         }
       }
     }
-
-    // Fallback: strip Korean/role prefix from first non-date line like "대명 Phạm Văn Dương 엔지니어"
     return 'UNKNOWN';
   }
 
@@ -66,15 +70,7 @@
   }
 
   function parseManpower(lines) {
-    var mp = {
-      total: 0,
-      korean: 0,
-      manager: 0,
-      safety: 0,
-      worker: 0,
-      signal: 0,
-      other: 0
-    };
+    var mp = { total: 0, korean: 0, manager: 0, safety: 0, worker: 0, signal: 0, other: 0 };
     var hasExplicitTotal = false;
 
     for (var i = 0; i < lines.length; i++) {
@@ -84,10 +80,7 @@
       var val = null;
       if (/^(?:total|tổng|tong|sum|총\s*인원|합계)\b/i.test(raw)) {
         val = extractInt(raw);
-        if (val !== null) {
-          mp.total = val;
-          hasExplicitTotal = true;
-        }
+        if (val !== null) { mp.total = val; hasExplicitTotal = true; }
       } else if (/^(?:korean|kr|hàn\s*quốc|han\s*quoc|한국|한국인)\b/i.test(raw)) {
         val = extractInt(raw);
         if (val !== null) mp.korean = val;
@@ -116,15 +109,70 @@
     return mp;
   }
 
+  function validateManpower(mp) {
+    mp = mp || {};
+    var total = Number(mp.total || 0);
+    var korean = Number(mp.korean || 0);
+    var manager = Number(mp.manager || 0);
+    var safety = Number(mp.safety || 0);
+    var worker = Number(mp.worker || 0);
+    var signal = Number(mp.signal || 0);
+    var other = Number(mp.other || 0);
+
+    var sumAll = korean + manager + safety + worker + signal + other;
+    var sumRolesNoKr = manager + safety + worker + signal + other;
+
+    if (total === 0 && sumAll === 0) {
+      return { ok: false, level: 'err', message: 'Thiếu số liệu quân số (Total = 0).' };
+    }
+    if (sumAll === total) {
+      return { ok: true, level: 'ok', message: 'Khớp tổng (' + sumAll + ' = ' + total + ').' };
+    }
+    if (korean > 0 && sumRolesNoKr === total) {
+      return {
+        ok: true,
+        level: 'warn',
+        message: 'KR (' + korean + ') đang là thuộc tính lồng trong các nhóm khác (tổng không cộng KR = ' + total + ').'
+      };
+    }
+    var diff = total - sumAll;
+    return {
+      ok: false,
+      level: 'warn',
+      message: 'Lệch tổng: Total=' + total + ' nhưng cộng các nhóm=' + sumAll + ' (lệch ' + (diff > 0 ? '+' : '') + diff + '). Kiểm tra KR có trùng với Manager/Worker hay thiếu dòng.'
+    };
+  }
+
+  function classifyCategory(text) {
+    var t = String(text || '').toLowerCase();
+    if (/tiếp\s*địa|chống\s*sét|접지|피뢰|grounding/.test(t)) return 'Tiếp địa';
+    if (/lỗ\s*mở|phòng\s*điện|sleeve|opening/.test(t)) return 'Lỗ mở phòng điện';
+    if (/ống\s*cd|ống\s*mềm|ruột\s*gà|box|ổ\s*cắm|chiếu\s*sáng|đèn|đục\s*ống|conduit|전선관|조명/.test(t)) return 'Ống & box';
+    return 'Khác';
+  }
+
   function extractInlineAxes(line) {
-    var m = line.match(/\b([1-9]F|RF|B[1-9]|WWT|UT|CUB|FAB|201|202|101|102)(?:\/[A-Za-z0-9]+)?\b.*?(?:[XY]\d+(?:\s*[-–~\/]\s*[XY]?\d+)+)?/i);
-    if (!m) return null;
     var axis = line.match(/\b[XY]\d+(?:\s*[-–~]\s*[XY]?\d+)?(?:\s*\/\s*[XY]\d+(?:\s*[-–~]\s*[XY]?\d+)?)+/i);
     var prefix = line.match(/^(?:[\+\-\*•]\s*)?((?:[1-9]F|RF|B[1-9]|WWT|UT|CUB|FAB)(?:\s*(?:tòa|toa|\/)\s*[A-Za-z0-9]+)?)/i);
     if (prefix && axis) return prefix[1].trim() + ' (' + axis[0].replace(/\s+/g, '') + ')';
     if (prefix) return prefix[1].trim();
     if (axis) return axis[0].replace(/\s+/g, '');
-    return null;
+    return '';
+  }
+
+  function makeWorkItem(text, idx, defaultLocation) {
+    return {
+      id: 'wi_' + idx + '_' + Math.random().toString(36).slice(2, 7),
+      text: String(text || '').trim(),
+      category: classifyCategory(text),
+      location: extractInlineAxes(text) || defaultLocation || '',
+      status: 'chua_cap_nhat',
+      quantity: '',
+      unit: '',
+      owner: '',
+      blocker: '',
+      dueDate: ''
+    };
   }
 
   function parseZonesAndTasks(lines) {
@@ -135,27 +183,21 @@
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim();
       if (!line) continue;
-
       if (/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(line)) continue;
       if (/^(?:hôm nay|today|yesterday|hôm qua)$/i.test(line)) continue;
+      if (/^_+$/.test(line) || /^total\s*:/i.test(line)) continue;
 
-      // Zone header
       var zoneHeader = line.match(/^(?:khu\s*vực(?:\s*làm\s*việc)?|khu\s*vuc|vị\s*trí|vi\s*tri|area|location|zone|작업\s*구역|위치)\s*[:\-]?\s*(.*)$/i);
       if (zoneHeader) {
         mode = 'zone';
-        if (zoneHeader[1] && zoneHeader[1].trim()) {
-          zones.push(zoneHeader[1].trim());
-        }
+        if (zoneHeader[1] && zoneHeader[1].trim()) zones.push(zoneHeader[1].trim());
         continue;
       }
 
-      // Work / job header
       var taskHeader = line.match(/^(?:công\s*việc(?:\s*chi\s*tiết)?|cong\s*viec|nội\s*dung(?:\s*công\s*việc)?|noi\s*dung|jobs?|work\s*(?:scope|content|list)?|tasks?|scope|작업\s*내용|금일\s*작업)\b\s*[:\-]?\s*(.*)$/i);
       if (taskHeader) {
         mode = 'task';
-        if (taskHeader[1] && taskHeader[1].trim()) {
-          tasks.push(taskHeader[1].trim());
-        }
+        if (taskHeader[1] && taskHeader[1].trim()) tasks.push(taskHeader[1].trim());
         continue;
       }
 
@@ -163,7 +205,6 @@
         zones.push(line.replace(/^[\*\-\+•]\s*/, '').trim());
       } else if (mode === 'task') {
         var cleaned = line.replace(/^[\*\-\+•]\s*/, '').trim();
-        // Split comma/period sentences if it's a single unbulleted paragraph
         if (!/^[\*\-\+•]/.test(line) && cleaned.indexOf('.') !== -1 && tasks.length === 0) {
           var parts = cleaned.split(/\s*(?:,\s*(?=lắp|thi công|đục|kéo|hàn|đổ|xây|sơn|kiểm|vệ sinh)|\.+)\s*/i);
           for (var j = 0; j < parts.length; j++) {
@@ -201,6 +242,8 @@
     var contractor = parseContractor(lines);
     var manpower = parseManpower(lines);
     var zt = parseZonesAndTasks(lines);
+    var defaultLoc = zt.zones[0] || '';
+    var workItems = zt.tasks.map(function (t, i) { return makeWorkItem(t, i, defaultLoc); });
 
     return {
       id: makeId(date, contractor),
@@ -211,6 +254,7 @@
       manpower: manpower,
       zones: zt.zones,
       tasks: zt.tasks,
+      workItems: workItems,
       raw: text
     };
   }
@@ -218,13 +262,10 @@
   function splitMessages(blob) {
     var text = normalizeWhitespace(blob).trim();
     if (!text) return [];
-
-    // Explicit separator line (--- or ===)
     if (/\n\s*[\-=]{3,}\s*\n/.test(text)) {
       return text.split(/\n\s*[\-=]{3,}\s*\n/).map(function (s) { return s.trim(); }).filter(Boolean);
     }
 
-    // Split on new message header markers when multiple reports are pasted together
     var lines = text.split('\n');
     var chunks = [];
     var current = [];
@@ -235,7 +276,6 @@
       if (/^(?:báo\s*cáo\s*(?:quân\s*số|nhân\s*lực|công\s*việc)|daily\s*report)/i.test(t)) return true;
       if (/^20\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}/.test(t)) return true;
       if (/^(?:công\s*ty|cong\s*ty|company|nhà\s*thầu|contractor)\s*[:\-]/i.test(t)) {
-        // Don't split if previous line was already the date of this same message
         var prev = current.length ? current[current.length - 1].trim() : '';
         if (prev && parseDate(prev) && current.length <= 2) return false;
         return true;
@@ -261,7 +301,6 @@
       var last = current.join('\n').trim();
       if (last) chunks.push(last);
     }
-
     return chunks;
   }
 
@@ -277,13 +316,46 @@
     return results;
   }
 
+  function normalizeReport(r) {
+    if (!r) return r;
+    if (!Array.isArray(r.workItems) || !r.workItems.length) {
+      var defLoc = (r.zones && r.zones[0]) || '';
+      r.workItems = (r.tasks || []).map(function (t, i) {
+        return makeWorkItem(t, i, defLoc);
+      });
+    } else {
+      r.workItems = r.workItems.map(function (w, i) {
+        return {
+          id: w.id || ('wi_' + i),
+          text: w.text || '',
+          category: w.category || classifyCategory(w.text || ''),
+          location: w.location || '',
+          status: w.status || 'chua_cap_nhat',
+          quantity: w.quantity || '',
+          unit: w.unit || '',
+          owner: w.owner || '',
+          blocker: w.blocker || '',
+          dueDate: w.dueDate || ''
+        };
+      });
+    }
+    r.tasks = r.workItems.map(function (w) { return w.text; }).filter(Boolean);
+    return r;
+  }
+
   var api = {
+    CATEGORIES: CATEGORIES,
+    STATUSES: STATUSES,
     parseDate: parseDate,
     parseContractor: parseContractor,
     parseManpower: parseManpower,
+    validateManpower: validateManpower,
+    classifyCategory: classifyCategory,
+    makeWorkItem: makeWorkItem,
     parseSingleMessage: parseSingleMessage,
     splitMessages: splitMessages,
     parseZaloBatch: parseZaloBatch,
+    normalizeReport: normalizeReport,
     makeId: makeId
   };
 

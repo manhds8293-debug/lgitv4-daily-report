@@ -1,6 +1,6 @@
 {
   "project": "LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)",
-  "updatedAt": "2026-12-29T08:43:28+07:00",
+  "updatedAt": "2026-12-29T11:30:22+07:00",
   "reports": [
     {
       "id": "2026-12-28__DOOWON",
@@ -25,6 +25,32 @@
       "tasks": [
         "Lắp ống CD âm sàn cho chiếu sáng",
         "Đặt lỗ mở"
+      ],
+      "workItems": [
+        {
+          "id": "28_dw_1",
+          "text": "Lắp ống CD âm sàn cho chiếu sáng",
+          "category": "Ống & box",
+          "location": "Toà sản xuất · 2F X18-X24/Y20-Y22, RF X13-X18/Y14-Y17",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "28_dw_2",
+          "text": "Đặt lỗ mở",
+          "category": "Lỗ mở phòng điện",
+          "location": "Toà sản xuất",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
       ],
       "raw": "Báo cáo quân số buổi sáng DOOWON\n28/12/2026\n* Total: 23\n* Korean: 3\n* Manager:5\n* Safety :2\n*Worker: 11\n*Signal: 2\nKhu vực làm việc Toà sản xuất\n2F: x18-x24/y20-y22\nRF:x13-x18/y14-y17\nCông việc\nLắp ống CD âm sàn cho chiếu  sáng, đặt lỗ mở."
     },
@@ -53,6 +79,44 @@
         "2F/201 đục ống CD cột Y4-Y6.",
         "WWT làm tiếp địa thông tầng. Y9,Y7,Y5/X9."
       ],
+      "workItems": [
+        {
+          "id": "28_dm_1",
+          "text": "1F tòa 201 làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.",
+          "category": "Ống & box",
+          "location": "1F tòa 201 (Y3/X6)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "28_dm_2",
+          "text": "2F/201 đục ống CD cột Y4-Y6.",
+          "category": "Ống & box",
+          "location": "2F/201 (Y4-Y6)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "28_dm_3",
+          "text": "WWT làm tiếp địa thông tầng. Y9,Y7,Y5/X9.",
+          "category": "Tiếp địa",
+          "location": "WWT (Y9,Y7,Y5/X9)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
       "raw": "2026년 12 월 28\nCông ty : Daemyoung\n\nManagers : 8\nWorkers :  11\nJob\n+ 1F tòa 201 làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.\n+ 2F/201 đục ống CD cột Y4-Y6.\n+ WWT làm tiếp địa thông tầng. Y9,Y7,Y5/X9.\n__________________\nTOTAL:  19명\n\n[Chi tiết từ bản KR 08:34: 한국 관리자 2, 베트남 관리자 4, 안전 관리자 2, 작업자 9, 신호수 2]"
     },
     {
@@ -75,9 +139,21 @@
         "Production tầng mái (X2-8, Y1-10)"
       ],
       "tasks": [
-        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn",
-        "UT tầng 1 : X4-9, Y1-5",
-        "Production tầng mái: X2-8,Y1-10"
+        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (UT tầng 1 X4-9, Y1-5 & Production tầng mái X2-8, Y1-10)"
+      ],
+      "workItems": [
+        {
+          "id": "28_sb_1",
+          "text": "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (UT tầng 1 X4-9, Y1-5 & Production tầng mái X2-8, Y1-10)",
+          "category": "Ống & box",
+          "location": "UT 1F (X4-9, Y1-5) · Production RF (X2-8, Y1-10)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
       ],
       "raw": "2026년 12 월 28\nCông ty : Shinbo\n\nManagers : 16\nWorkers :  18\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ UT tầng 1 : X4-9, Y1-5\n+ Production tầng mái: X2-8,Y1-10\n__________________\nTOTAL:  34명"
     },
@@ -106,6 +182,44 @@
         "Lắp đặt tiếp địa chống sét",
         "Lắp đặt hệ thống lỗ mở phòng điện"
       ],
+      "workItems": [
+        {
+          "id": "29_dw_1",
+          "text": "Lắp ống CD âm sàn cho chiếu sáng",
+          "category": "Ống & box",
+          "location": "Toà sản xuất 1F.2F.RF (2F X16-X22/Y14-Y17, RF X13-X24/Y12-Y17)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "29_dw_2",
+          "text": "Lắp đặt tiếp địa chống sét",
+          "category": "Tiếp địa",
+          "location": "Toà sản xuất 1F.2F.RF",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "29_dw_3",
+          "text": "Lắp đặt hệ thống lỗ mở phòng điện",
+          "category": "Lỗ mở phòng điện",
+          "location": "Phòng điện · Toà sản xuất",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
       "raw": "Báo cáo quân số DOOWON\n29/12/2026\n* Total: 25\n* Korean: 4\n* Manager:5\n* Safety :2\n*Worker: 12\n*Signal: 2\nKhu vực làm việc Toà sản xuất 1F.2F.RF\n2F: X16-X22/Y14-Y17\nRF: X13-X24/Y12-Y17\nCông việc\nLắp ống CD âm sàn cho chiếu  sáng,lắp đặt tiếp địa chống sét. Lắp đặt hệ thống lỗ mở phòng điện."
     },
     {
@@ -133,6 +247,44 @@
         "2F/201 đục ống CD cột Y4-Y6.",
         "WWT làm tiếp địa thông tầng. Y11/X1."
       ],
+      "workItems": [
+        {
+          "id": "29_dm_1",
+          "text": "1F tòa 201 hoàn thiện làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.",
+          "category": "Ống & box",
+          "location": "1F tòa 201 (Y3/X6)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "29_dm_2",
+          "text": "2F/201 đục ống CD cột Y4-Y6.",
+          "category": "Ống & box",
+          "location": "2F/201 (Y4-Y6)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "29_dm_3",
+          "text": "WWT làm tiếp địa thông tầng. Y11/X1.",
+          "category": "Tiếp địa",
+          "location": "WWT (Y11/X1)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
       "raw": "2026년 12 월 29\nCông ty : Daemyoung\n\nManagers : 6\nWorkers :  11\nJob\n+ 1F tòa 201 hoàn thiện làm ống CD + box cho ổ cắm, đèn cầu thang bộ số 2 trục Y3/X6.\n+ 2F/201 đục ống CD cột Y4-Y6.\n+ WWT làm tiếp địa thông tầng. Y11/X1.\n__________________\nTOTAL:  17명"
     },
     {
@@ -157,12 +309,35 @@
         "Office cầu thang số 2"
       ],
       "tasks": [
-        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn",
-        "WWT tầng 2",
-        "Production tầng mái : (X2-8, Y1-10), (X13-18, Y10-18)",
-        "Office cầu thang số 2"
+        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT 2F, Production RF X2-8/Y1-10 & X13-18/Y10-18, Office cầu thang số 2)"
+      ],
+      "workItems": [
+        {
+          "id": "29_sb_1",
+          "text": "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT 2F, Production RF X2-8/Y1-10 & X13-18/Y10-18, Office cầu thang số 2)",
+          "category": "Ống & box",
+          "location": "WWT 2F · Production RF · Office cầu thang số 2",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
       ],
       "raw": "2026년 12 월 29\nCông ty : Shinbo\n\nManagers : 16\nWorkers :  21\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ WWT tầng 2\n+ Production tầng mái :\n (X2-8, Y1-10), (X13-18, Y10-18)\n+ Office cầu thang số 2\n__________________\nTOTAL:  37명"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-29T08:43:00+07:00",
+      "action": "SYNC_ZALO",
+      "summary": "Đồng bộ 6 báo cáo từ nhóm LGITV4-TT CHUNG (28/12: 76 người, 29/12: 79 người)"
+    },
+    {
+      "at": "2026-12-29T11:30:00+07:00",
+      "action": "MIGRATE_SCHEMA",
+      "summary": "Chuẩn hóa workItems (nhóm hạng mục, vị trí, trạng thái mặc định 'chua_cap_nhat') cho 28/12 và 29/12"
     }
   ]
 }
