@@ -11,6 +11,17 @@
     'chua_bat_dau': 'Chưa bắt đầu'
   };
 
+  var CONTRACTOR_COLORS = {
+    'Shinbo': '#1472f4',
+    'DOOWON': '#10b981',
+    'Daemyoung': '#f59e0b'
+  };
+  var FALLBACK_COLORS = ['#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
+
+  function contractorColor(name, idx) {
+    return CONTRACTOR_COLORS[name] || FALLBACK_COLORS[(idx || 0) % FALLBACK_COLORS.length];
+  }
+
   var state = {
     project: 'LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)',
     expectedContractors: ['Shinbo', 'DOOWON', 'Daemyoung'],
@@ -18,6 +29,7 @@
     reports: [],
     syncLog: [],
     mode: 'week', // day | week | month
+    chartStyle: 'stacked', // stacked | grouped
     anchorDate: '2026-12-30',
     monthAnchor: '2026-12',
     selectedDay: '',       // click bar to drill down
@@ -323,9 +335,86 @@
     });
   }
 
+  function renderLegend(contractors) {
+    var box = $('chartLegend');
+    var activeFilter = $('filterContractor').value;
+    box.innerHTML = contractors.map(function (c, idx) {
+      var col = contractorColor(c, idx);
+      var active = activeFilter === c;
+      return '<button class="legend-item' + (active ? ' active' : '') + '" data-leg="' + esc(c) + '" title="Bấm để lọc riêng ' + esc(c) + '">' +
+        '<span class="legend-dot" style="background:' + col + '"></span>' + esc(c) + '</button>';
+    }).join('');
+    box.querySelectorAll('[data-leg]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var c = btn.getAttribute('data-leg');
+        $('filterContractor').value = $('filterContractor').value === c ? '' : c;
+        state.selectedRowId = '';
+        renderAll();
+      });
+    });
+  }
+
+  function renderContractorDailyTable(dates, scopeReports, contractors) {
+    var box = $('contractorDailyTable');
+    var byDateC = {};
+    var reportedDates = [];
+    scopeReports.forEach(function (r) {
+      if (!byDateC[r.date]) { byDateC[r.date] = {}; reportedDates.push(r.date); }
+      byDateC[r.date][r.contractor] = Number((r.manpower && r.manpower.total) || 0);
+    });
+    reportedDates.sort();
+
+    if (!reportedDates.length) {
+      box.innerHTML = '';
+      return;
+    }
+
+    var shownDates = reportedDates.slice(-7);
+    var head = '<tr><th>Nhà thầu</th>' +
+      shownDates.map(function (d) { return '<th class="num">' + fmtDM(d) + '</th>'; }).join('') +
+      '<th class="num">TB</th></tr>';
+
+    var body = contractors.map(function (c, idx) {
+      var vals = [];
+      var tds = shownDates.map(function (d) {
+        var v = byDateC[d][c];
+        if (v !== undefined) vals.push(v);
+        return '<td class="num">' + (v !== undefined ? v : '—') + '</td>';
+      }).join('');
+      var avg = vals.length ? (Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10) : '—';
+      return '<tr><td><span class="c-dot-inline" style="background:' + contractorColor(c, idx) + '"></span><strong>' + esc(c) + '</strong></td>' +
+        tds + '<td class="num"><strong>' + avg + '</strong></td></tr>';
+    }).join('');
+
+    var totVals = [];
+    var totTds = shownDates.map(function (d) {
+      var s = contractors.reduce(function (acc, c) { return acc + (byDateC[d][c] || 0); }, 0);
+      totVals.push(s);
+      return '<td class="num">' + s + '</td>';
+    }).join('');
+    var totAvg = totVals.length ? (Math.round((totVals.reduce(function (a, b) { return a + b; }, 0) / totVals.length) * 10) / 10) : '—';
+
+    box.innerHTML = '<table><thead>' + head + '</thead><tbody>' + body +
+      '<tr class="sum-total"><td>Tổng ngày</td>' + totTds + '<td class="num">' + totAvg + '</td></tr></tbody></table>';
+  }
+
   function renderChart(dates, scopeReports) {
     var box = $('mainChart');
     var byDate = groupDailyTotals(scopeReports);
+    var contractors = getUniqueContractors();
+    var byDateC = {};
+    scopeReports.forEach(function (r) {
+      if (!byDateC[r.date]) byDateC[r.date] = {};
+      byDateC[r.date][r.contractor] = (byDateC[r.date][r.contractor] || 0) + Number((r.manpower && r.manpower.total) || 0);
+    });
+
+    renderLegend(contractors);
+    renderContractorDailyTable(dates, scopeReports, contractors);
+
+    $('chartStyleSeg').style.display = state.mode === 'week' ? 'inline-flex' : 'none';
+    document.querySelectorAll('.mini-seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-cstyle') === state.chartStyle);
+    });
 
     var clearDayBtn = $('btnClearDayFilter');
     if (state.selectedDay) {
@@ -346,13 +435,14 @@
         scopeReports.map(function (r, i) {
           var y = 12 + i * 44;
           var bw = Math.max(8, Math.round((r.manpower.total / maxD) * 320));
+          var col = contractorColor(r.contractor, contractors.indexOf(r.contractor));
           return '<g class="chart-bar-btn" data-bar-contractor="' + esc(r.contractor) + '">' +
             '<text x="106" y="' + (y + 19) + '" text-anchor="end" fill="#374151" font-size="12.5" font-weight="700">' + esc(r.contractor) + '</text>' +
             '<rect x="116" y="' + (y + 4) + '" width="320" height="22" rx="6" fill="#f2f5f9"/>' +
-            '<rect x="116" y="' + (y + 4) + '" width="' + bw + '" height="22" rx="6" fill="' + (i === 0 ? '#1472f4' : '#7cb4fb') + '"/>' +
+            '<rect x="116" y="' + (y + 4) + '" width="' + bw + '" height="22" rx="6" fill="' + col + '"/>' +
             '<text x="' + (116 + bw + 8) + '" y="' + (y + 20) + '" fill="#111827" font-size="12.5" font-weight="800">' + r.manpower.total + '</text></g>';
         }).join('');
-      box.innerHTML = '<svg viewBox="0 0 490 ' + (scopeReports.length * 44 + 22) + '" width="100%" height="175" role="img">' + svgD + '</svg>';
+      box.innerHTML = '<svg viewBox="0 0 490 ' + (scopeReports.length * 44 + 22) + '" width="100%" height="180" role="img">' + svgD + '</svg>';
       box.querySelectorAll('[data-bar-contractor]').forEach(function (g) {
         g.addEventListener('click', function () {
           var c = g.getAttribute('data-bar-contractor');
@@ -373,22 +463,23 @@
         var st = wi * 7 + 1;
         if (st > dim) break;
         var en = Math.min(dim, st + 6);
-        var vals = [];
+        var repInWeek = [];
         for (var d = st; d <= en; d++) {
           var iso = prefix + pad2(d);
-          if (byDate[iso] !== undefined) vals.push(byDate[iso]);
+          if (byDate[iso] !== undefined) repInWeek.push(iso);
         }
-        weeks.push({
-          label: 'Tuần ' + (wi + 1),
-          avg: vals.length ? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10 : 0,
-          peak: vals.length ? Math.max.apply(null, vals) : 0,
-          count: vals.length
+        var perC = {};
+        contractors.forEach(function (c) {
+          var sumC = repInWeek.reduce(function (s, isoD) { return s + ((byDateC[isoD] && byDateC[isoD][c]) || 0); }, 0);
+          perC[c] = repInWeek.length ? (sumC / repInWeek.length) : 0;
         });
+        var totalAvg = repInWeek.length ? repInWeek.reduce(function (s, isoD) { return s + byDate[isoD]; }, 0) / repInWeek.length : 0;
+        weeks.push({ label: 'Tuần ' + (wi + 1), avg: Math.round(totalAvg * 10) / 10, perC: perC, count: repInWeek.length });
       }
       var yMaxM = Math.ceil(Math.max.apply(null, weeks.map(function (wk) { return wk.avg; }).concat([80])) / 20) * 20;
-      var wM = 480, hM = 175, pL = 32, pR = 12, pT = 24, pB = 28;
+      var wM = 480, hM = 192, pL = 32, pR = 12, pT = 26, pB = 28;
       var iwM = wM - pL - pR, ihM = hM - pT - pB;
-      var svgM = '<title>Quân số theo tuần trong tháng</title>';
+      var svgM = '<title>Quân số TB theo tuần (chia màu từng nhà thầu)</title>';
       for (var gm = 0; gm <= 2; gm++) {
         var gvM = Math.round((yMaxM * gm) / 2);
         var gyM = pT + ihM - (gvM / yMaxM) * ihM;
@@ -401,58 +492,109 @@
         if (!wk.count) {
           svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + (pT + 6) + '" width="' + bwM + '" height="' + (ihM - 6) + '" rx="7" fill="none" stroke="#e2e8f0" stroke-dasharray="4 4"/>';
         } else {
-          var bh = Math.max(10, (wk.avg / yMaxM) * ihM);
-          var ty = pT + ihM - bh;
-          svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + ty + '" width="' + bwM + '" height="' + bh + '" rx="7" fill="#1472f4"/>';
-          svgM += '<text x="' + cx + '" y="' + (ty - 6) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + wk.avg + '</text>';
+          var accY = pT + ihM;
+          contractors.forEach(function (c, ci) {
+            var cv = wk.perC[c] || 0;
+            if (!cv) return;
+            var ch = (cv / yMaxM) * ihM;
+            accY -= ch;
+            svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + accY + '" width="' + bwM + '" height="' + ch + '" fill="' + contractorColor(c, ci) + '"/>';
+            if (ch >= 14) {
+              svgM += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">' + Math.round(cv) + '</text>';
+            }
+          });
+          svgM += '<text x="' + cx + '" y="' + (accY - 6) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + wk.avg + '</text>';
         }
         svgM += '<text x="' + cx + '" y="' + (hM - 8) + '" text-anchor="middle" fill="#6b7280" font-size="10.5">' + wk.label + '</text>';
       });
-      box.innerHTML = '<svg viewBox="0 0 ' + wM + ' ' + hM + '" width="100%" height="175" role="img">' + svgM + '</svg>';
+      box.innerHTML = '<svg viewBox="0 0 ' + wM + ' ' + hM + '" width="100%" height="192" role="img">' + svgM + '</svg>';
       return;
     }
 
-    // WEEK MODE: Clickable bars matching mockup
-    var presentVals = dates.filter(function (d) { return byDate[d] !== undefined; }).map(function (d) { return byDate[d]; });
-    var maxV = presentVals.length ? Math.max.apply(null, presentVals) : 84;
-    var minV = presentVals.length ? Math.min.apply(null, presentVals) : 70;
-    var yMax = Math.max(20, Math.ceil(maxV / 2) * 2);
-    var yMin = presentVals.length && minV >= 50 ? Math.max(0, Math.floor((minV - 6) / 5) * 5) : 0;
-    if (yMax <= yMin) yMin = 0;
+    // WEEK MODE: Stacked (0-based accurate proportions + in-bar labels) OR Grouped (side-by-side columns per contractor)
+    var isGrouped = state.chartStyle === 'grouped';
+    var maxVal = 0;
+    dates.forEach(function (d) {
+      if (isGrouped) {
+        contractors.forEach(function (c) {
+          var v = (byDateC[d] && byDateC[d][c]) || 0;
+          if (v > maxVal) maxVal = v;
+        });
+      } else if (byDate[d] !== undefined && byDate[d] > maxVal) {
+        maxVal = byDate[d];
+      }
+    });
+    var step = isGrouped ? 10 : 20;
+    var yMax = Math.max(step, Math.ceil((maxVal + 4) / step) * step);
 
-    var w = 480, h = 178, padL = 32, padR = 10, padT = 26, padB = 28;
+    var w = 490, h = 196, padL = 32, padR = 10, padT = 26, padB = 28;
     var iw = w - padL - padR, ih = h - padT - padB;
-    var descW = dates.map(function (d) { return fmtDM(d) + ': ' + (byDate[d] !== undefined ? byDate[d] + ' người' : 'chưa có báo cáo'); }).join('; ');
-    var svg = '<title>Quân số theo ngày</title><desc>' + esc(descW) + '</desc>';
+    var descW = dates.map(function (d) {
+      if (byDate[d] === undefined) return fmtDM(d) + ': chưa có báo cáo';
+      var parts = contractors.map(function (c) { return c + ' ' + ((byDateC[d] && byDateC[d][c]) || 0); }).join(', ');
+      return fmtDM(d) + ': tổng ' + byDate[d] + ' (' + parts + ')';
+    }).join('; ');
+    var svg = '<title>Quân số theo ngày chia màu theo nhà thầu</title><desc>' + esc(descW) + '</desc>';
 
     for (var g = 0; g <= 2; g++) {
-      var gv = Math.round(yMin + ((yMax - yMin) * g) / 2);
-      var gy = padT + ih - ((gv - yMin) / (yMax - yMin)) * ih;
+      var gv = Math.round((yMax * g) / 2);
+      var gy = padT + ih - (gv / yMax) * ih;
       svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (w - padR) + '" y2="' + gy + '" stroke="#edf1f7"/>';
       svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3) + '" text-anchor="end" fill="#9ca3af" font-size="10">' + gv + '</text>';
     }
 
-    var slot = iw / dates.length, barW = Math.min(44, slot * 0.62);
-    var latestPresent = dates.filter(function (d) { return byDate[d] !== undefined; }).slice(-1)[0];
+    var slot = iw / dates.length;
+    var barW = Math.min(44, slot * 0.62);
 
-    dates.forEach(function (d, i) {
-      var cx = padL + (i + 0.5) * slot;
+    dates.forEach(function (d) {
+      var idxD = dates.indexOf(d);
+      var cx = padL + (idxD + 0.5) * slot;
       if (byDate[d] === undefined) {
         svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + 4) + '" width="' + barW + '" height="' + (ih - 4) + '" rx="7" fill="none" stroke="#e2e8f0" stroke-dasharray="4 4"/>';
+      } else if (isGrouped) {
+        var activeCs = contractors.filter(function (c) { return (byDateC[d] && byDateC[d][c]) > 0; });
+        var nC = Math.max(1, activeCs.length);
+        var subGap = 2;
+        var grpW = Math.min(slot * 0.82, 54);
+        var subW = (grpW - subGap * (nC - 1)) / nC;
+        var startX = cx - grpW / 2;
+        var inner = '';
+        activeCs.forEach(function (c, ci) {
+          var v = byDateC[d][c];
+          var bh = Math.max(6, (v / yMax) * ih);
+          var bx = startX + ci * (subW + subGap);
+          var by = padT + ih - bh;
+          var col = contractorColor(c, contractors.indexOf(c));
+          inner += '<rect x="' + bx + '" y="' + by + '" width="' + subW + '" height="' + bh + '" rx="3" fill="' + col + '"/>';
+          inner += '<text x="' + (bx + subW / 2) + '" y="' + (by - 4) + '" text-anchor="middle" fill="#111827" font-size="9.5" font-weight="800">' + v + '</text>';
+        });
+        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + '">' + inner + '</g>';
       } else {
-        var val = byDate[d];
-        var bh = Math.max(14, ((val - yMin) / (yMax - yMin)) * ih);
-        var topY = padT + ih - bh;
-        var isActive = state.selectedDay ? d === state.selectedDay : d === latestPresent;
-        var fill = isActive ? '#1472f4' : (i === 0 ? '#7cb4fb' : '#4a98f7');
-        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + ': ' + val + ' người">' +
-          '<rect x="' + (cx - barW / 2) + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="7" fill="' + fill + '"/>' +
-          '<text x="' + cx + '" y="' + (topY - 7) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + val + '</text></g>';
+        var accY = padT + ih;
+        var total = byDate[d];
+        var segs = '';
+        var activeOrder = contractors.filter(function (c) { return (byDateC[d] && byDateC[d][c]) > 0; });
+        activeOrder.forEach(function (c, si) {
+          var v = byDateC[d][c];
+          var ch = Math.max(4, (v / yMax) * ih);
+          accY -= ch;
+          var col = contractorColor(c, contractors.indexOf(c));
+          var isTop = si === activeOrder.length - 1;
+          segs += '<rect x="' + (cx - barW / 2) + '" y="' + accY + '" width="' + barW + '" height="' + ch + '" rx="' + (isTop ? 5 : 1) + '" fill="' + col + '" stroke="#ffffff" stroke-width="1"/>';
+          if (ch >= 15) {
+            segs += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800">' + v + '</text>';
+          }
+        });
+        if (state.selectedDay === d) {
+          segs += '<rect x="' + (cx - barW / 2 - 2) + '" y="' + (accY - 2) + '" width="' + (barW + 4) + '" height="' + (padT + ih - accY + 4) + '" rx="7" fill="none" stroke="#111827" stroke-width="1.6"/>';
+        }
+        segs += '<text x="' + cx + '" y="' + (accY - 7) + '" text-anchor="middle" fill="#111827" font-size="11.5" font-weight="800">' + total + '</text>';
+        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + ': ' + total + ' người">' + segs + '</g>';
       }
       svg += '<text x="' + cx + '" y="' + (h - 8) + '" text-anchor="middle" fill="' + (state.selectedDay === d ? '#1472f4' : '#6b7280') + '" font-size="10.5" font-weight="' + (state.selectedDay === d ? '800' : '500') + '">' + fmtDM(d) + '</text>';
     });
 
-    box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="178" role="img">' + svg + '</svg>';
+    box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="196" role="img">' + svg + '</svg>';
     box.querySelectorAll('[data-bar-date]').forEach(function (g) {
       var toggle = function () {
         var d = g.getAttribute('data-bar-date');
@@ -537,21 +679,24 @@
     var shown = rows.slice(0, previewLimit);
     $('masterCountLabel').textContent = 'Hiển thị ' + shown.length + ' / ' + rows.length + ' lượt công việc';
 
+    var contractors = getUniqueContractors();
     var bodyHtml = shown.map(function (row) {
       var r = row.report, w = row.item;
       var selected = row.rowId === state.selectedRowId;
       var titleParts = splitShortTitle(w.text);
+      var col = contractorColor(r.contractor, contractors.indexOf(r.contractor));
       return '<tr class="master-row' + (selected ? ' selected' : '') + '" data-row-id="' + esc(row.rowId) + '" tabindex="0">' +
         '<td><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span></td>' +
         '<td><div class="proc-title">' + esc(titleParts.head) + '</div>' + (titleParts.tail ? '<div class="proc-sub">' + esc(titleParts.tail) + '</div>' : '') + '</td>' +
         '<td class="loc-cell">' + esc(w.location || '—') + '</td>' +
-        '<td><strong>' + esc(r.contractor) + '</strong><div class="proc-sub">' + fmtDM(r.date) + '</div></td>' +
+        '<td><span class="c-dot-inline" style="background:' + col + '"></span><strong>' + esc(r.contractor) + '</strong><div class="proc-sub">' + fmtDM(r.date) + '</div></td>' +
+        '<td style="text-align:right;white-space:nowrap"><strong>' + (r.manpower && r.manpower.total ? r.manpower.total : 0) + '</strong> <span class="proc-sub" style="display:inline">người</span></td>' +
         '<td><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></td>' +
         '</tr>';
     }).join('');
 
     $('masterTableBox').innerHTML =
-      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí</th><th>Nhà thầu</th><th>AI Status</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí</th><th>Nhà thầu</th><th style="text-align:right">Quân số</th><th>Trạng thái</th></tr></thead><tbody>' +
       bodyHtml + '</tbody></table>';
 
     $('masterTableBox').querySelectorAll('[data-row-id]').forEach(function (tr) {
@@ -590,7 +735,7 @@
 
     var statusNotice = w.status === 'ai_chua_xac_dinh'
       ? '<div class="insp-notice"><span class="insp-notice-dot"></span><div><strong>Trạng thái chưa có trong nguồn</strong>Hiển thị để giám sát; không cho sửa trên web.</div></div>'
-      : '<div class="insp-block"><div class="insp-k">Trạng thái AI</div><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>';
+      : '<div class="insp-block"><div class="insp-k">Trạng thái</div><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>';
 
     $('inspectorBody').innerHTML =
       '<div class="insp-meta-box">' +
@@ -736,7 +881,7 @@
 
   function exportCsv() {
     var items = getScopeReports(getPeriodDates());
-    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'HangMuc', 'TrangThaiAI', 'ViTri', 'CongViec'];
+    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'HangMuc', 'TrangThai', 'ViTri', 'CongViec'];
     var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
     var lines = [hdr.join(',')];
     items.forEach(function (r) {
@@ -798,6 +943,13 @@
 
     $('filterContractor').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
     $('filterSearch').addEventListener('input', function () { renderAll(); });
+
+    document.querySelectorAll('.mini-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.chartStyle = b.getAttribute('data-cstyle');
+        renderAll();
+      });
+    });
 
     $('btnClearDayFilter').addEventListener('click', function () { state.selectedDay = ''; renderAll(); });
     $('btnClearCatFilter').addEventListener('click', function () { state.selectedCategory = ''; renderAll(); });

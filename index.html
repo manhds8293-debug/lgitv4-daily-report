@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LGIT V4 Daily Report — Tổng quan công việc &amp; nhân lực</title>
-  <link rel="stylesheet" href="styles.css?v=20261230-3">
+  <link rel="stylesheet" href="styles.css?v=20261230-4">
 </head>
 <body>
   <div class="mobile-bar">
@@ -64,7 +64,7 @@
         <button class="ai-sync-pill" id="btnRefresh" title="Bấm để tải lại dữ liệu mới nhất từ Git">
           <span class="ai-dot"></span>
           <span>
-            <span class="ai-sync-label">AI cập nhật dữ liệu</span>
+            <span class="ai-sync-label">Cập nhật dữ liệu</span>
             <strong class="ai-sync-time" id="aiSyncTime">—</strong>
           </span>
         </button>
@@ -107,9 +107,17 @@
                 <h2 class="card-title" id="chartTitle">Quân số theo ngày</h2>
                 <p class="card-sub" id="chartSub">Bấm cột để mở báo cáo theo ngày và nhà thầu</p>
               </div>
-              <button class="chip-clear" id="btnClearDayFilter" style="display:none"></button>
+              <div class="stack-row">
+                <div class="mini-seg" id="chartStyleSeg" role="group" aria-label="Kiểu cột">
+                  <button class="mini-seg-btn active" data-cstyle="stacked">Chồng</button>
+                  <button class="mini-seg-btn" data-cstyle="grouped">Tách cột</button>
+                </div>
+                <button class="chip-clear" id="btnClearDayFilter" style="display:none"></button>
+              </div>
             </div>
+            <div class="legend-row" id="chartLegend"></div>
             <div class="chart-box" id="mainChart"></div>
+            <div class="mini-breakdown" id="contractorDailyTable"></div>
           </div>
 
           <div class="card">
@@ -193,7 +201,7 @@
         <div class="card" style="margin-top:16px">
           <div class="card-head">
             <div>
-              <h2 class="card-title">Nhật ký AI cập nhật dữ liệu</h2>
+              <h2 class="card-title">Nhật ký cập nhật dữ liệu</h2>
               <p class="card-sub">Chỉ đọc · mọi cập nhật đẩy tự động từ Zalo vào Git</p>
             </div>
           </div>
@@ -205,6 +213,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261230-3"></script>
+  <script src="app.js?v=20261230-4"></script>
 </body>
 </html>
