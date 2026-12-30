@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LGIT-V4 Daily Report — Tổng quan công việc &amp; nhân lực</title>
+  <title>LGIT-V4 Daily Report — Bảng giám sát công việc &amp; nhân lực</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="mobile-bar">
     <div style="display:flex;align-items:center;gap:8px;font-weight:800">
       <span class="brand-badge" style="width:30px;height:30px;font-size:12px">V4</span>
-      LGIT V4 Daily Report
+      LGIT V4 Monitoring
     </div>
-    <button class="btn btn-sm" id="btnMobileMenu" aria-label="Mở menu">Menu</button>
+    <button class="btn btn-sm" id="btnMobileMenu" aria-label="Mở menu điều hướng">Menu</button>
   </div>
 
   <div class="layout">
@@ -21,38 +21,35 @@
         <div class="brand-badge">V4</div>
         <div>
           <div class="brand-title">LGIT V4</div>
-          <div class="brand-sub">DAILY REPORT</div>
+          <div class="brand-sub">MONITORING ONLY</div>
         </div>
       </div>
 
       <div class="project-pill">
-        <div class="project-pill-label">Dự án</div>
+        <div class="project-pill-label">Nhóm nguồn Zalo</div>
         <div class="project-pill-name" id="projectName">LGITV4-TT CHUNG</div>
+        <div class="ro-badge">Chế độ chỉ xem · AI cập nhật</div>
       </div>
 
-      <div class="nav-label">Menu</div>
+      <div class="nav-label">Giám sát</div>
       <nav class="nav-list">
-        <button class="nav-item active" data-tab="dashboard">
-          <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <button class="nav-item active" data-tab="overview">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           Tổng quan
         </button>
-        <button class="nav-item" data-tab="import">
-          <svg class="nav-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-          Nhập báo cáo Zalo
+        <button class="nav-item" data-tab="details">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          Báo cáo chi tiết
         </button>
-        <button class="nav-item" data-tab="history">
-          <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          Lịch sử báo cáo
-        </button>
-        <button class="nav-item" data-tab="git">
-          <svg class="nav-icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9h-3m-6 9a9 9 0 0 1-9-9m9 9v-3m-9-6a9 9 0 0 1 9-9m-9 9h3m6-9v3"/></svg>
-          Đồng bộ &amp; cấu hình
+        <button class="nav-item" data-tab="status">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          Tình trạng cập nhật
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="avatar-cm">CM</div>
-        <div>
+        <div class="avatar-cm">AI</div>
+        <div style="min-width:0">
           <div class="sidebar-footer-title">LG-CM-ZEIT-SUB</div>
           <div class="sidebar-footer-sub" id="sidebarSync">Cập nhật: —</div>
         </div>
@@ -62,41 +59,50 @@
     <main class="main">
       <header class="page-header">
         <div>
+          <div class="freshness-row">
+            <span class="freshness-pill" id="freshnessPill">
+              <span class="fresh-dot"></span>
+              <span id="freshnessText">Đang tải dữ liệu...</span>
+            </span>
+          </div>
           <h1 class="page-title" id="pageTitle">Tổng quan công việc &amp; nhân lực</h1>
-          <p class="page-sub" id="pageSub">Theo dõi xu hướng quân số và nhóm hạng mục theo thời gian</p>
+          <p class="page-sub" id="pageSub">Dữ liệu được AI tự động tổng hợp từ Zalo — giao diện thuần giám sát (chỉ đọc)</p>
         </div>
         <div class="header-actions">
-          <button class="btn" id="btnCopySummary">Copy tóm tắt Zalo</button>
-          <button class="btn" id="btnExportCsv">Xuất báo cáo</button>
-          <button class="btn btn-primary" id="btnQuickImport">+ Nhập Zalo</button>
+          <button class="btn" id="btnRefresh" title="Tải lại file JSON mới nhất">Tải lại</button>
+          <button class="btn" id="btnCopySummary">Copy tóm tắt</button>
+          <button class="btn btn-primary" id="btnExportCsv">Xuất CSV</button>
         </div>
       </header>
 
-      <!-- DASHBOARD -->
-      <section id="panel-dashboard" class="panel active">
-        <div class="toolbar">
-          <span class="toolbar-label">Khoảng thời gian</span>
-          <div class="segmented" role="tablist" aria-label="Chế độ xem thời gian">
-            <button class="seg-btn" data-mode="day" role="tab" aria-selected="false">Ngày</button>
-            <button class="seg-btn active" data-mode="week" role="tab" aria-selected="true">Tuần</button>
-            <button class="seg-btn" data-mode="month" role="tab" aria-selected="false">Tháng</button>
-          </div>
-
-          <div class="period-nav">
-            <button id="btnPrevPeriod" aria-label="Khoảng trước">&lsaquo;</button>
-            <span class="period-text" id="periodLabel">—</span>
-            <button id="btnNextPeriod" aria-label="Khoảng sau">&rsaquo;</button>
-          </div>
-
-          <select id="filterContractor" aria-label="Lọc theo nhà thầu">
-            <option value="">Tất cả nhà thầu</option>
-          </select>
-
-          <span class="hint-pill" id="modeHint">
-            <span class="hint-dot"></span>
-            <span id="modeHintText">Chế độ Tuần: xem từng ngày · Chọn Tháng để gom theo tuần</span>
-          </span>
+      <!-- GLOBAL MONITORING FILTER BAR -->
+      <div class="toolbar" id="globalFilterBar">
+        <span class="toolbar-label">Khoảng thời gian</span>
+        <div class="segmented" role="tablist" aria-label="Chế độ xem thời gian">
+          <button class="seg-btn" data-mode="day" role="tab" aria-selected="false">Ngày</button>
+          <button class="seg-btn active" data-mode="week" role="tab" aria-selected="true">Tuần</button>
+          <button class="seg-btn" data-mode="month" role="tab" aria-selected="false">Tháng</button>
         </div>
+
+        <div class="period-nav">
+          <button id="btnPrevPeriod" aria-label="Khoảng thời gian trước">&lsaquo;</button>
+          <span class="period-text" id="periodLabel">—</span>
+          <button id="btnNextPeriod" aria-label="Khoảng thời gian sau">&rsaquo;</button>
+        </div>
+
+        <select id="filterContractor" aria-label="Lọc theo nhà thầu">
+          <option value="">Tất cả nhà thầu</option>
+        </select>
+
+        <span class="hint-pill">
+          <span class="hint-dot"></span>
+          <span id="modeHintText">Chế độ Tuần: xem từng ngày · Chọn Tháng để gom theo tuần</span>
+        </span>
+      </div>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="panel-overview" class="panel active">
+        <div id="alertsStrip" class="alerts-strip" aria-live="polite"></div>
 
         <div class="kpi-grid" id="kpiGrid"></div>
 
@@ -107,7 +113,7 @@
                 <h2 class="card-title" id="mainChartTitle">Biểu đồ nhân lực theo tuần</h2>
                 <p class="card-sub" id="mainChartSub">Tổng người theo từng ngày · chỉ tính ngày có báo cáo</p>
               </div>
-              <select id="chartSeriesMode" aria-label="Kiểu biểu đồ">
+              <select id="chartSeriesMode" aria-label="Kiểu hiển thị biểu đồ">
                 <option value="total">Tổng hợp</option>
                 <option value="stacked">Tách theo nhà thầu</option>
               </select>
@@ -119,12 +125,13 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title" id="summaryTitle">Tóm tắt hạng mục công việc trong tuần</h2>
-                <p class="card-sub">Gom nội dung tương tự giữa các nhà thầu</p>
+                <h2 class="card-title" id="summaryTitle">Tóm tắt hạng mục công việc</h2>
+                <p class="card-sub" id="summarySub">Phân biệt công việc duy nhất (liên kết nhiều ngày) với lượt báo cáo</p>
               </div>
-              <select id="summaryMode" aria-label="Kiểu tóm tắt">
-                <option value="category">Theo hạng mục</option>
-                <option value="status">Theo trạng thái</option>
+              <select id="summaryMode" aria-label="Kiểu gom công việc">
+                <option value="unique">Công việc duy nhất</option>
+                <option value="mentions">Lượt trong báo cáo</option>
+                <option value="status">Theo trạng thái AI</option>
               </select>
             </div>
             <div id="workSummaryBox"></div>
@@ -146,166 +153,90 @@
           <div class="chart-box" id="monthChart"></div>
           <div class="chart-foot">
             <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#3b9eff;margin-right:6px"></span>
-            TB nhân lực theo tuần. Bộ lọc nhà thầu áp dụng cho cả biểu đồ và tóm tắt công việc.
+            TB nhân lực theo tuần (không cộng dồn quân số ngày để tránh đếm lặp nhân sự).
           </div>
         </div>
 
-        <div class="reports-toolbar">
-          <div>
-            <strong style="font-size:15px">Báo cáo chi tiết &amp; cập nhật trạng thái</strong>
-            <div class="page-sub">Bấm sửa để bổ sung tiến độ, khối lượng, vướng mắc — tin nhắn Zalo gốc luôn được giữ nguyên.</div>
-          </div>
-          <div class="stack-row">
-            <input type="text" id="filterSearch" placeholder="Tìm khu vực, trục, công việc..." aria-label="Tìm kiếm">
-            <button class="btn btn-sm" id="btnToggleView">Dạng bảng</button>
-          </div>
-        </div>
-
-        <div id="reportsContainer"></div>
-      </section>
-
-      <!-- IMPORT ZALO -->
-      <section id="panel-import" class="panel">
-        <div class="grid-equal">
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h2 class="card-title">Dán tin nhắn từ Zalo (1 hoặc nhiều nhà thầu)</h2>
-                <p class="card-sub">Hỗ trợ tiếng Việt, Hàn, Anh. Phân cách nhiều báo cáo bằng <code>---</code> hoặc để tự tách.</p>
-              </div>
-            </div>
-            <div class="field">
-              <label for="fallbackDate">Ngày mặc định (nếu tin nhắn không ghi ngày)</label>
-              <input type="date" id="fallbackDate">
-            </div>
-            <textarea id="zaloInput" rows="15" placeholder="Dán toàn bộ tin nhắn nhóm LGITV4-TT CHUNG..."></textarea>
-            <div class="stack-row" style="margin-top:10px">
-              <button class="btn btn-primary" id="btnParse">Phân tích tin nhắn</button>
-              <button class="btn" id="btnLoadSample">Nạp mẫu</button>
-              <button class="btn" id="btnClearInput">Xóa</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h2 class="card-title">Xem trước, kiểm tra &amp; xác nhận</h2>
-                <p class="card-sub" id="previewCount">0 báo cáo</p>
-              </div>
-            </div>
-            <div id="previewContainer">
-              <div class="empty-state">Dán tin nhắn bên trái rồi bấm <strong>Phân tích tin nhắn</strong>.</div>
-            </div>
-            <div class="stack-row" style="margin-top:10px">
-              <button class="btn btn-primary" id="btnSaveLocal" disabled>Lưu cục bộ</button>
-              <button class="btn btn-soft" id="btnSaveAndPush" disabled>Lưu &amp; Push GitHub</button>
-              <button class="btn" id="btnDownloadJson">Tải reports.json</button>
-            </div>
-            <div id="importStatus"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- HISTORY -->
-      <section id="panel-history" class="panel">
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">Lịch sử thay đổi dữ liệu</h2>
-              <p class="card-sub">Ghi nhận các lần nhập, chỉnh sửa, xóa, hoàn tác và đồng bộ GitHub.</p>
+              <h2 class="card-title">Theo dõi đầu việc duy nhất liên kết qua nhiều ngày</h2>
+              <p class="card-sub">Tự động gom các công việc lặp lại qua nhiều ngày theo vị trí &amp; nhà thầu · việc "Chờ hỗ trợ" luôn đưa lên đầu</p>
             </div>
-            <button class="btn btn-sm" id="btnClearHistory">Xóa log cục bộ</button>
+            <button class="btn btn-sm" id="btnGoDetails">Xem đầy đủ từng ngày &rarr;</button>
           </div>
-          <div id="historyList"></div>
+          <div id="linkedTasksTable"></div>
         </div>
       </section>
 
-      <!-- GIT SYNC & CONFIG -->
-      <section id="panel-git" class="panel">
+      <!-- TAB 2: DETAILS -->
+      <section id="panel-details" class="panel">
+        <div class="reports-toolbar">
+          <div>
+            <strong style="font-size:15px">Báo cáo chi tiết từng nhà thầu</strong>
+            <div class="page-sub">Bấm <em>Xem tin gốc Zalo</em> để đối chiếu nguyên văn · dữ liệu chỉ đọc, không chỉnh sửa trên web.</div>
+          </div>
+          <div class="stack-row">
+            <input type="text" id="filterSearch" placeholder="Tìm khu vực, trục, công việc..." aria-label="Tìm kiếm báo cáo">
+            <select id="filterStatus" aria-label="Lọc theo trạng thái">
+              <option value="">Mọi trạng thái</option>
+              <option value="cho_ho_tro">Chờ hỗ trợ</option>
+              <option value="ai_chua_xac_dinh">AI chưa xác định</option>
+              <option value="dang_lam">Đang làm</option>
+              <option value="hoan_thanh">Hoàn thành</option>
+              <option value="chua_bat_dau">Chưa bắt đầu</option>
+            </select>
+            <button class="btn btn-sm" id="btnToggleView">Dạng bảng</button>
+          </div>
+        </div>
+        <div id="reportsContainer"></div>
+      </section>
+
+      <!-- TAB 3: AI SYNC STATUS (READ-ONLY) -->
+      <section id="panel-status" class="panel">
         <div class="grid-equal">
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Cấu hình đồng bộ GitHub</h2>
-                <p class="card-sub">Kiểm tra xung đột SHA trước khi ghi để tránh ghi đè dữ liệu người khác.</p>
+                <h2 class="card-title">Độ phủ báo cáo theo ngày &amp; nhà thầu</h2>
+                <p class="card-sub">Kiểm tra nhanh ngày nào đã nhận đủ 3 nhà thầu hoặc còn thiếu báo cáo</p>
               </div>
             </div>
-            <div class="notice-amber" style="margin-top:0;margin-bottom:12px">
-              <div>
-                <strong>Bảo vệ token</strong>
-                Ưu tiên dùng GitHub Actions hoặc script cục bộ để ghi dữ liệu. Nếu nhập token trên trình duyệt, chỉ cấp quyền Fine-grained PAT <code>Contents: Read &amp; Write</code> cho duy nhất repo này và đặt thời hạn ngắn (30–90 ngày). Token chỉ lưu cục bộ trong <code>localStorage</code>.
-              </div>
-            </div>
-            <div class="field">
-              <label for="ghRepo">Repository (owner/repo)</label>
-              <input type="text" id="ghRepo" placeholder="vd: manhds8293-debug/lgitv4-daily-report">
-            </div>
-            <div class="form-grid">
-              <div class="field">
-                <label for="ghBranch">Branch</label>
-                <input type="text" id="ghBranch" value="main">
-              </div>
-              <div class="field">
-                <label for="ghPath">File dữ liệu</label>
-                <input type="text" id="ghPath" value="data/reports.json">
-              </div>
-            </div>
-            <div class="field">
-              <label for="ghToken">GitHub Personal Access Token</label>
-              <input type="password" id="ghToken" placeholder="github_pat_...">
-            </div>
-            <div class="stack-row">
-              <button class="btn btn-primary" id="btnSaveGitCfg">Lưu cấu hình</button>
-              <button class="btn" id="btnPullGit">Kéo mới nhất</button>
-              <button class="btn btn-soft" id="btnPushGit">Push hiện tại</button>
-              <button class="btn btn-danger" id="btnClearGitCfg">Xóa token</button>
-            </div>
-            <div id="syncMeta" class="page-sub" style="margin-top:10px"></div>
-            <div id="gitStatus"></div>
+            <div id="coverageMatrix"></div>
           </div>
 
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Quy ước quân số &amp; cập nhật hàng ngày</h2>
-                <p class="card-sub">Tránh hiểu nhầm khi đối chiếu giữa 3 nhà thầu.</p>
+                <h2 class="card-title">Quy ước hiển thị &amp; phân loại số liệu</h2>
+                <p class="card-sub">Đảm bảo quản lý đọc đúng chỉ số, không hiểu nhầm nhóm chồng chéo</p>
               </div>
             </div>
-            <ul style="font-size:13px;padding-left:18px;margin:0 0 14px;color:var(--text-2)">
-              <li style="margin-bottom:6px"><strong>KR (Korean)</strong> có thể là thuộc tính quốc tịch lồng trong <em>Manager/Worker</em> hoặc tách riêng tùy nhà thầu. Khi nhập, hệ thống luôn cảnh báo nếu <code>Total ≠ KR + QL + AT + CN + SG</code>.</li>
-              <li style="margin-bottom:6px"><strong>Ngày không có báo cáo</strong> hiển thị khung nét đứt (khác với ngày báo cáo quân số bằng 0) và không tính vào mẫu số trung bình tuần/tháng.</li>
-              <li style="margin-bottom:6px"><strong>Không cộng dồn quân số ngày</strong> thành tổng tuần/tháng để tránh đếm trùng nhân sự đi làm nhiều ngày.</li>
+            <ul class="rules-list">
+              <li><strong>Web thuần giám sát:</strong> không có ô nhập liệu, không lưu GitHub token trên trình duyệt. Mọi cập nhật do AI tổng hợp từ Zalo và đẩy trực tiếp vào <code>data/reports.json</code>.</li>
+              <li><strong>Thuộc tính Hàn Quốc (KR):</strong> hiển thị tách biệt kèm ghi chú nguồn của từng nhà thầu để tránh hiểu nhầm KR và Manager/Worker luôn loại trừ nhau.</li>
+              <li><strong>Lượt báo cáo vs Công việc duy nhất:</strong> cùng một hạng mục làm trong 3 ngày được tính là <em>1 công việc duy nhất (3 lượt báo cáo)</em>.</li>
+              <li><strong>Trạng thái tiến độ:</strong> khi tin nhắn Zalo không ghi rõ hoàn thành hay vướng mắc, hiển thị <em>AI chưa xác định</em> thay vì tự suy đoán.</li>
+              <li><strong>Ngày không có báo cáo:</strong> vẽ khung nét đứt và không tính vào mẫu số trung bình tuần/tháng (khác với ngày quân số = 0).</li>
             </ul>
-            <div class="stack-row">
-              <button class="btn btn-sm" id="btnResetSeed">Tải lại dữ liệu gốc từ Git</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Nhật ký đồng bộ của AI (chỉ đọc)</h2>
+              <p class="card-sub">Ghi nhận thời điểm AI lấy tin từ Zalo và cập nhật lên hệ thống</p>
             </div>
           </div>
+          <div id="syncLogList"></div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- EDIT MODAL -->
-  <div class="modal-backdrop" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
-    <div class="modal">
-      <div class="modal-head">
-        <h3 id="editModalTitle">Sửa báo cáo &amp; cập nhật tiến độ</h3>
-        <button class="btn btn-sm" id="btnCloseModal" aria-label="Đóng">Đóng</button>
-      </div>
-      <div id="editModalBody"></div>
-      <div class="stack-row" style="margin-top:14px;justify-content:flex-end">
-        <button class="btn" id="btnCancelEdit">Hủy</button>
-        <button class="btn btn-primary" id="btnSaveEdit">Lưu thay đổi</button>
-      </div>
-    </div>
-  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite">
-    <span id="toastMsg"></span>
-    <button class="toast-undo" id="toastUndo" style="display:none">Hoàn tác</button>
-  </div>
-
-  <script src="parser.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
