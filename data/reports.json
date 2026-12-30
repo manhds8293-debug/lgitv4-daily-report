@@ -1,6 +1,6 @@
 {
   "project": "LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)",
-  "updatedAt": "2026-12-29T11:30:22+07:00",
+  "updatedAt": "2026-12-30T08:13:40+07:00",
   "reports": [
     {
       "id": "2026-12-28__DOOWON",
@@ -326,9 +326,156 @@
         }
       ],
       "raw": "2026년 12 월 29\nCông ty : Shinbo\n\nManagers : 16\nWorkers :  21\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ WWT tầng 2\n+ Production tầng mái :\n (X2-8, Y1-10), (X13-18, Y10-18)\n+ Office cầu thang số 2\n__________________\nTOTAL:  37명"
+    },
+    {
+      "id": "2026-12-30__DOOWON",
+      "date": "2026-12-30",
+      "contractor": "DOOWON",
+      "reportedAt": "07:33",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 24,
+        "korean": 3,
+        "manager": 5,
+        "safety": 2,
+        "worker": 12,
+        "signal": 2,
+        "other": 0
+      },
+      "zones": [
+        "Toà sản xuất 1F/2F",
+        "RF: X12-X24/Y12-Y17"
+      ],
+      "tasks": [
+        "Lắp ống CD âm sàn cho chiếu sáng",
+        "Lắp đặt tiếp địa chống sét"
+      ],
+      "workItems": [
+        {
+          "id": "30_dw_1",
+          "text": "Lắp ống CD âm sàn cho chiếu sáng",
+          "category": "Ống & box",
+          "location": "Toà sản xuất 1F/2F · RF X12-X24/Y12-Y17",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "30_dw_2",
+          "text": "Lắp đặt tiếp địa chống sét",
+          "category": "Tiếp địa",
+          "location": "Toà sản xuất 1F/2F",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
+      "raw": "Báo cáo quân số DOOWON\n30/12/2026\n* Total: 24\n* Korean: 3\n* Manager:5\n* Safety :2\n*Worker: 12\n*Signal: 2\nKhu vực làm việc Toà sản xuất 1F/2F\nRF: X12-X24/Y12-Y17\nCông việc\nLắp ống CD âm sàn cho chiếu  sáng,lắp đặt tiếp địa chống sét."
+    },
+    {
+      "id": "2026-12-30__DAEMYOUNG",
+      "date": "2026-12-30",
+      "contractor": "Daemyoung",
+      "reportedAt": "07:51",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 16,
+        "korean": 0,
+        "manager": 6,
+        "safety": 0,
+        "worker": 10,
+        "signal": 0,
+        "other": 0
+      },
+      "zones": [
+        "1F toà 201 (Y1/X2, Y1/X7)",
+        "2F/201 (Y4-Y6, Y6-Y8)"
+      ],
+      "tasks": [
+        "1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.",
+        "2F/201 đục ống CD cột Y4-Y6. Tiếp tục đặt Box từ Y6-Y8."
+      ],
+      "workItems": [
+        {
+          "id": "30_dm_1",
+          "text": "1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.",
+          "category": "Ống & box",
+          "location": "1F toà 201 (Y1/X2, Y1/X7)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        },
+        {
+          "id": "30_dm_2",
+          "text": "2F/201 đục ống CD cột Y4-Y6. Tiếp tục đặt Box từ Y6-Y8.",
+          "category": "Ống & box",
+          "location": "2F/201 (Y4-Y8)",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
+      "raw": "2026년 12 월 30\nCông ty : Daemyoung\n\nManagers : 6\nWorkers :  10\nJob\n+ 1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.\n+ 2F/201 đục ống CD cột Y4-Y6. + Tiếp tục đặt Box từ Y6-Y8.\n__________________\nTOTAL:  16명"
+    },
+    {
+      "id": "2026-12-30__SHINBO",
+      "date": "2026-12-30",
+      "contractor": "Shinbo",
+      "reportedAt": "07:35",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 44,
+        "korean": 0,
+        "manager": 18,
+        "safety": 0,
+        "worker": 26,
+        "signal": 0,
+        "other": 0
+      },
+      "zones": [
+        "WWT tầng 2",
+        "Production tầng mái (X2-8, Y1-10)",
+        "Production tầng mái (X13-18, Y10-18)",
+        "UT tầng mái"
+      ],
+      "tasks": [
+        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT 2F, Production RF X2-8/Y1-10 & X13-18/Y10-18, UT RF)"
+      ],
+      "workItems": [
+        {
+          "id": "30_sb_1",
+          "text": "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT 2F, Production RF X2-8/Y1-10 & X13-18/Y10-18, UT RF)",
+          "category": "Ống & box",
+          "location": "WWT 2F · Production RF · UT RF",
+          "status": "chua_cap_nhat",
+          "quantity": "",
+          "unit": "",
+          "owner": "",
+          "blocker": "",
+          "dueDate": ""
+        }
+      ],
+      "raw": "2026년 12 월 30\nCông ty : Shinbo\n\nManagers : 18\nWorkers :  26\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ WWT tầng 2\n+ Production tầng mái :\n (X2-8, Y1-10), (X13-18, Y10-18)\n+ UT tầng mái\n__________________\nTOTAL:  44명"
     }
   ],
   "history": [
+    {
+      "at": "2026-12-30T08:13:00+07:00",
+      "action": "SYNC_ZALO",
+      "summary": "Đồng bộ 3 nhà thầu ngày 30/12/2026 (Shinbo 44, DOOWON 24, Daemyoung 16 — tổng 84 người)"
+    },
     {
       "at": "2026-12-29T08:43:00+07:00",
       "action": "SYNC_ZALO",
