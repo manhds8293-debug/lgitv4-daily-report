@@ -197,15 +197,19 @@
   }
 
   function detectOverlaps(reports) {
-    // Group by date + building + floor
+    // Group by date + building + floor, deduplicating identical (contractor, axes)
     var map = {};
     reports.forEach(function (r) {
       (r.workItems || []).forEach(function (w) {
         (w.areas || []).forEach(function (a) {
           var key = r.date + '|' + a.building + '|' + a.floor;
-          if (!map[key]) map[key] = { date: r.date, building: a.building, floor: a.floor, contractors: {}, entries: [] };
+          if (!map[key]) map[key] = { date: r.date, building: a.building, floor: a.floor, contractors: {}, seenEntry: {}, entries: [] };
           map[key].contractors[r.contractor] = true;
-          map[key].entries.push({ contractor: r.contractor, axes: a.axes, text: w.text });
+          var eKey = r.contractor + '|' + (a.axes || '');
+          if (!map[key].seenEntry[eKey]) {
+            map[key].seenEntry[eKey] = true;
+            map[key].entries.push({ contractor: r.contractor, axes: a.axes, text: w.text });
+          }
         });
       });
     });
@@ -856,7 +860,8 @@
           bm.count += 1;
           bm.contractors[r.contractor] = true;
           if (!bm.floors[a.floor]) bm.floors[a.floor] = [];
-          bm.floors[a.floor].push({ date: r.date, contractor: r.contractor, axes: a.axes, category: w.category, text: w.text });
+          var dup = bm.floors[a.floor].some(function (x) { return x.date === r.date && x.contractor === r.contractor && x.axes === a.axes; });
+          if (!dup) bm.floors[a.floor].push({ date: r.date, contractor: r.contractor, axes: a.axes, category: w.category, text: w.text });
         });
       });
     });
