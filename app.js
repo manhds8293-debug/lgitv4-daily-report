@@ -2,6 +2,7 @@
   'use strict';
 
   var CATEGORIES = ['Ống & box', 'Tiếp địa', 'Lỗ mở phòng điện', 'Khác'];
+  var DEFAULT_BUILDINGS = ['Toà sản xuất', 'Tòa 201 / Office', 'WWT', 'UT'];
   var STATUS_LABEL = {
     'ai_chua_xac_dinh': 'Chưa có trạng thái',
     'chua_cap_nhat': 'Chưa có trạng thái',
@@ -25,17 +26,19 @@
   var state = {
     project: 'LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)',
     expectedContractors: ['Shinbo', 'DOOWON', 'Daemyoung'],
+    buildings: DEFAULT_BUILDINGS.slice(),
     updatedAt: '',
     reports: [],
     syncLog: [],
-    mode: 'week', // day | week | month
+    mode: 'week',         // day | week | month
     chartStyle: 'stacked', // stacked | grouped
+    summaryMode: 'category', // category | location
     anchorDate: '2026-12-30',
     monthAnchor: '2026-12',
-    selectedDay: '',       // click bar to drill down
-    selectedCategory: '',  // click category pill to drill down
-    onlyNoStatus: false,   // click red KPI to drill down
-    selectedRowId: '',     // selected workItem row in master-detail
+    selectedDay: '',
+    selectedCategory: '',
+    onlyNoStatus: false,
+    selectedRowId: '',
     showRawInInspector: false,
     activeTab: 'overview'
   };
@@ -74,11 +77,24 @@
     toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
   }
 
+  function inferAreas(text, loc) {
+    var s = ((text || '') + ' ' + (loc || '')).toLowerCase();
+    var out = [];
+    if (/201|office|cầu thang/.test(s)) out.push({ building: 'Tòa 201 / Office', floor: /2f/.test(s) ? '2F' : (/1f/.test(s) ? '1F' : 'Khu vực chung'), axes: loc || '' });
+    if (/wwt/.test(s)) out.push({ building: 'WWT', floor: /2f|tầng 2/.test(s) ? '2F' : 'Thông tầng', axes: loc || '' });
+    if (/\but\b/.test(s)) out.push({ building: 'UT', floor: /mái|rf/.test(s) ? 'RF' : '1F', axes: loc || '' });
+    if (/sản xuất|production|\bsx\b|phòng điện/.test(s) || !out.length) out.push({ building: 'Toà sản xuất', floor: /rf|mái/.test(s) ? 'RF' : (/2f/.test(s) ? '2F' : '1F/2F'), axes: loc || '' });
+    return out;
+  }
+
   function normalizeData(payload) {
     state.project = payload.project || state.project;
     state.expectedContractors = Array.isArray(payload.expectedContractors) && payload.expectedContractors.length
       ? payload.expectedContractors
       : ['Shinbo', 'DOOWON', 'Daemyoung'];
+    state.buildings = Array.isArray(payload.buildings) && payload.buildings.length
+      ? payload.buildings
+      : DEFAULT_BUILDINGS.slice();
     state.updatedAt = payload.updatedAt || '';
     state.syncLog = Array.isArray(payload.syncLog) ? payload.syncLog : (Array.isArray(payload.history) ? payload.history : []);
     state.reports = (payload.reports || []).map(function (r) {
@@ -88,6 +104,7 @@
             return { id: r.id + '_' + i, taskKey: r.contractor + '_' + i, taskTitle: t, text: t, category: 'Khác', location: '', status: 'ai_chua_xac_dinh' };
           });
       r.workItems = items.map(function (w, i) {
+        var areas = Array.isArray(w.areas) && w.areas.length ? w.areas : inferAreas(w.text, w.location);
         return {
           id: w.id || (r.id + '_' + i),
           taskKey: w.taskKey || (r.contractor + '__' + i),
@@ -95,6 +112,7 @@
           text: w.text || '',
           category: w.category || 'Khác',
           location: w.location || (r.zones || []).join(' · '),
+          areas: areas,
           status: statusKey(w.status),
           blocker: w.blocker || ''
         };
@@ -117,7 +135,7 @@
       renderAll();
       if (showFeedback) toast('Đã tải dữ liệu mới nhất');
     } catch (e) {
-      $('aiSyncTime').textContent = 'Lỗi tải JSON';
+      $('syncTimeText').textContent = 'Lỗi tải JSON';
       $('btnRefresh').classList.add('stale');
     }
   }
@@ -127,6 +145,18 @@
     state.expectedContractors.forEach(function (c) { set[c] = true; });
     state.reports.forEach(function (r) { set[r.contractor] = true; });
     return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'vi'); });
+  }
+
+  function getUniqueBuildings() {
+    var list = state.buildings.slice();
+    state.reports.forEach(function (r) {
+      (r.workItems || []).forEach(function (w) {
+        (w.areas || []).forEach(function (a) {
+          if (a.building && list.indexOf(a.building) === -1) list.push(a.building);
+        });
+      });
+    });
+    return list;
   }
 
   function getPeriodDates() {
@@ -145,13 +175,20 @@
     return mOut;
   }
 
+  function itemMatchesBuilding(w, building) {
+    if (!building) return true;
+    return (w.areas || []).some(function (a) { return a.building === building; });
+  }
+
   function getScopeReports(dates) {
     var dSet = {};
     dates.forEach(function (d) { dSet[d] = true; });
     var contractor = $('filterContractor').value;
+    var building = $('filterBuilding').value;
     return state.reports.filter(function (r) {
       if (!dSet[r.date]) return false;
       if (contractor && r.contractor !== contractor) return false;
+      if (building && !(r.workItems || []).some(function (w) { return itemMatchesBuilding(w, building); })) return false;
       return true;
     }).sort(function (a, b) {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
@@ -159,27 +196,46 @@
     });
   }
 
+  function detectOverlaps(reports) {
+    // Group by date + building + floor
+    var map = {};
+    reports.forEach(function (r) {
+      (r.workItems || []).forEach(function (w) {
+        (w.areas || []).forEach(function (a) {
+          var key = r.date + '|' + a.building + '|' + a.floor;
+          if (!map[key]) map[key] = { date: r.date, building: a.building, floor: a.floor, contractors: {}, entries: [] };
+          map[key].contractors[r.contractor] = true;
+          map[key].entries.push({ contractor: r.contractor, axes: a.axes, text: w.text });
+        });
+      });
+    });
+    return Object.keys(map).map(function (k) {
+      var g = map[k];
+      g.contractorList = Object.keys(g.contractors).sort();
+      return g;
+    }).filter(function (g) { return g.contractorList.length >= 2; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+
   function flattenWorkRows(reports, applyInteractiveFilters) {
     var q = $('filterSearch').value.trim().toLowerCase();
+    var building = $('filterBuilding').value;
     var rows = [];
     reports.forEach(function (r) {
       if (applyInteractiveFilters && state.selectedDay && r.date !== state.selectedDay) return;
       (r.workItems || []).forEach(function (w) {
+        if (building && !itemMatchesBuilding(w, building)) return;
         if (applyInteractiveFilters && state.selectedCategory && w.category !== state.selectedCategory) return;
         if (applyInteractiveFilters && state.onlyNoStatus && w.status !== 'ai_chua_xac_dinh') return;
         if (q) {
-          var hay = [r.contractor, r.date, w.category, w.taskTitle, w.text, w.location, (r.zones || []).join(' ')].join(' ').toLowerCase();
+          var areaTxt = (w.areas || []).map(function (a) { return a.building + ' ' + a.floor + ' ' + a.axes; }).join(' ');
+          var hay = [r.contractor, r.date, w.category, w.taskTitle, w.text, w.location, areaTxt].join(' ').toLowerCase();
           if (hay.indexOf(q) === -1) return;
         }
-        rows.push({
-          rowId: r.id + '__' + w.id,
-          report: r,
-          item: w
-        });
+        rows.push({ rowId: r.id + '__' + w.id, report: r, item: w });
       });
     });
 
-    // Sort: latest date first, Chờ hỗ trợ first within same date, then contractor manpower desc
     rows.sort(function (a, b) {
       if (a.item.status === 'cho_ho_tro' && b.item.status !== 'cho_ho_tro') return -1;
       if (b.item.status === 'cho_ho_tro' && a.item.status !== 'cho_ho_tro') return 1;
@@ -202,30 +258,12 @@
     reports.forEach(function (r) {
       (r.workItems || []).forEach(function (w) {
         if (!map[w.taskKey]) {
-          map[w.taskKey] = {
-            taskKey: w.taskKey,
-            title: w.taskTitle || w.text,
-            category: w.category,
-            contractor: r.contractor,
-            dates: [],
-            status: w.status,
-            latestText: w.text,
-            latestDate: r.date
-          };
+          map[w.taskKey] = { taskKey: w.taskKey, title: w.taskTitle || w.text, category: w.category, contractor: r.contractor, dates: [], status: w.status };
         }
-        var g = map[w.taskKey];
-        if (g.dates.indexOf(r.date) === -1) g.dates.push(r.date);
-        if (r.date >= g.latestDate) {
-          g.latestDate = r.date;
-          g.latestText = w.text;
-          g.status = w.status;
-        }
+        if (map[w.taskKey].dates.indexOf(r.date) === -1) map[w.taskKey].dates.push(r.date);
       });
     });
-    return Object.keys(map).map(function (k) {
-      map[k].dates.sort();
-      return map[k];
-    });
+    return Object.keys(map).map(function (k) { map[k].dates.sort(); return map[k]; });
   }
 
   function renderHeader() {
@@ -235,17 +273,24 @@
       var d = new Date(state.updatedAt);
       var hhmm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
       var ddmmyyyy = pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear();
-      $('aiSyncTime').textContent = hhmm + ' · ' + ddmmyyyy;
+      $('syncTimeText').textContent = hhmm + ' · ' + ddmmyyyy;
       var ageH = (Date.now() - d.getTime()) / 3600000;
       $('btnRefresh').classList.toggle('stale', ageH > 24);
     }
 
-    var sel = $('filterContractor');
-    var prev = sel.value;
-    var list = getUniqueContractors();
-    sel.innerHTML = '<option value="">Tất cả nhà thầu</option>' +
-      list.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
-    sel.value = list.indexOf(prev) !== -1 ? prev : '';
+    var selC = $('filterContractor');
+    var prevC = selC.value;
+    var listC = getUniqueContractors();
+    selC.innerHTML = '<option value="">Tất cả nhà thầu</option>' +
+      listC.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+    selC.value = listC.indexOf(prevC) !== -1 ? prevC : '';
+
+    var selB = $('filterBuilding');
+    var prevB = selB.value;
+    var listB = getUniqueBuildings();
+    selB.innerHTML = '<option value="">Tất cả khu vực</option>' +
+      listB.map(function (b) { return '<option value="' + esc(b) + '">' + esc(b) + '</option>'; }).join('');
+    selB.value = listB.indexOf(prevB) !== -1 ? prevB : '';
 
     document.querySelectorAll('.seg-btn').forEach(function (b) {
       var active = b.getAttribute('data-mode') === state.mode;
@@ -270,19 +315,21 @@
     }
   }
 
-  function renderKPIs(dates, scopeReports) {
+  function renderKPIs(dates, scopeReports, overlaps) {
     var byDate = groupDailyTotals(scopeReports);
     var repDates = Object.keys(byDate).sort();
     var vals = repDates.map(function (d) { return byDate[d]; });
     var avg = vals.length ? (Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10) : '—';
     var peak = 0, peakDate = '';
-    repDates.forEach(function (d) {
-      if (byDate[d] >= peak) { peak = byDate[d]; peakDate = d; }
-    });
+    repDates.forEach(function (d) { if (byDate[d] >= peak) { peak = byDate[d]; peakDate = d; } });
 
-    var allItems = [];
-    scopeReports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allItems.push(w); }); });
-    var noStatusCount = allItems.filter(function (w) { return w.status === 'ai_chua_xac_dinh'; }).length;
+    var activeBuildings = {};
+    scopeReports.forEach(function (r) {
+      (r.workItems || []).forEach(function (w) {
+        (w.areas || []).forEach(function (a) { activeBuildings[a.building] = true; });
+      });
+    });
+    var activeBCount = Object.keys(activeBuildings).length;
 
     var k1Label = state.mode === 'day' ? 'Nhà thầu báo cáo' : 'Ngày có báo cáo';
     var k1Val = state.mode === 'day'
@@ -310,13 +357,13 @@
         '<div class="kpi-label">' + esc(k2Label) + '</div>' +
         '<div class="kpi-row"><span class="kpi-val">' + esc(k2Val) + '</span><span class="kpi-sub">người</span></div>' +
       '</div>' +
-      '<button class="kpi-card" id="kpiPeak" data-peak-date="' + esc(peakDate) + '">' +
+      '<button class="kpi-card" id="kpiPeak">' +
         '<div class="kpi-label">' + esc(k3Label) + '</div>' +
         '<div class="kpi-row"><span class="kpi-val">' + esc(k3Val) + '</span><span class="kpi-sub">' + esc(k3Sub) + '</span></div>' +
       '</button>' +
-      '<button class="kpi-card" id="kpiNoStatus">' +
-        '<div class="kpi-label">Đầu việc chưa có trạng thái</div>' +
-        '<div class="kpi-row"><span class="kpi-val ' + (noStatusCount > 0 ? 'warn' : '') + '">' + noStatusCount + ' / ' + allItems.length + '</span><span class="kpi-sub">bấm xem chi tiết</span></div>' +
+      '<button class="kpi-card" id="kpiZones">' +
+        '<div class="kpi-label">Khu vực thi công &amp; trùng tầng</div>' +
+        '<div class="kpi-row"><span class="kpi-val ' + (overlaps.length ? 'warn' : '') + '">' + activeBCount + ' khu · ' + overlaps.length + ' trùng</span><span class="kpi-sub">bấm xem bản đồ vị trí</span></div>' +
       '</button>';
 
     $('kpiCoverage').addEventListener('click', function () { switchTab('status'); });
@@ -328,11 +375,7 @@
       renderAll();
       scrollToMaster();
     });
-    $('kpiNoStatus').addEventListener('click', function () {
-      state.onlyNoStatus = !state.onlyNoStatus;
-      renderAll();
-      scrollToMaster();
-    });
+    $('kpiZones').addEventListener('click', function () { switchTab('locations'); });
   }
 
   function renderLegend(contractors) {
@@ -356,24 +399,16 @@
 
   function renderContractorDailyTable(dates, scopeReports, contractors) {
     var box = $('contractorDailyTable');
-    var byDateC = {};
-    var reportedDates = [];
+    var byDateC = {}, reportedDates = [];
     scopeReports.forEach(function (r) {
       if (!byDateC[r.date]) { byDateC[r.date] = {}; reportedDates.push(r.date); }
       byDateC[r.date][r.contractor] = Number((r.manpower && r.manpower.total) || 0);
     });
     reportedDates.sort();
-
-    if (!reportedDates.length) {
-      box.innerHTML = '';
-      return;
-    }
+    if (!reportedDates.length) { box.innerHTML = ''; return; }
 
     var shownDates = reportedDates.slice(-7);
-    var head = '<tr><th>Nhà thầu</th>' +
-      shownDates.map(function (d) { return '<th class="num">' + fmtDM(d) + '</th>'; }).join('') +
-      '<th class="num">TB</th></tr>';
-
+    var head = '<tr><th>Nhà thầu</th>' + shownDates.map(function (d) { return '<th class="num">' + fmtDM(d) + '</th>'; }).join('') + '<th class="num">TB</th></tr>';
     var body = contractors.map(function (c, idx) {
       var vals = [];
       var tds = shownDates.map(function (d) {
@@ -382,8 +417,7 @@
         return '<td class="num">' + (v !== undefined ? v : '—') + '</td>';
       }).join('');
       var avg = vals.length ? (Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10) : '—';
-      return '<tr><td><span class="c-dot-inline" style="background:' + contractorColor(c, idx) + '"></span><strong>' + esc(c) + '</strong></td>' +
-        tds + '<td class="num"><strong>' + avg + '</strong></td></tr>';
+      return '<tr><td><span class="c-dot-inline" style="background:' + contractorColor(c, idx) + '"></span><strong>' + esc(c) + '</strong></td>' + tds + '<td class="num"><strong>' + avg + '</strong></td></tr>';
     }).join('');
 
     var totVals = [];
@@ -412,7 +446,7 @@
     renderContractorDailyTable(dates, scopeReports, contractors);
 
     $('chartStyleSeg').style.display = state.mode === 'week' ? 'inline-flex' : 'none';
-    document.querySelectorAll('.mini-seg-btn').forEach(function (b) {
+    document.querySelectorAll('#chartStyleSeg .mini-seg-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-cstyle') === state.chartStyle);
     });
 
@@ -430,8 +464,7 @@
         return;
       }
       var maxD = Math.max.apply(null, scopeReports.map(function (r) { return r.manpower.total; }).concat([10]));
-      var descD = scopeReports.map(function (r) { return r.contractor + ': ' + r.manpower.total; }).join(', ');
-      var svgD = '<title>Quân số theo nhà thầu</title><desc>' + esc(descD) + '</desc>' +
+      var svgD = '<title>Quân số theo nhà thầu</title>' +
         scopeReports.map(function (r, i) {
           var y = 12 + i * 44;
           var bw = Math.max(8, Math.round((r.manpower.total / maxD) * 320));
@@ -479,7 +512,7 @@
       var yMaxM = Math.ceil(Math.max.apply(null, weeks.map(function (wk) { return wk.avg; }).concat([80])) / 20) * 20;
       var wM = 480, hM = 192, pL = 32, pR = 12, pT = 26, pB = 28;
       var iwM = wM - pL - pR, ihM = hM - pT - pB;
-      var svgM = '<title>Quân số TB theo tuần (chia màu từng nhà thầu)</title>';
+      var svgM = '<title>Quân số TB theo tuần</title>';
       for (var gm = 0; gm <= 2; gm++) {
         var gvM = Math.round((yMaxM * gm) / 2);
         var gyM = pT + ihM - (gvM / yMaxM) * ihM;
@@ -498,10 +531,8 @@
             if (!cv) return;
             var ch = (cv / yMaxM) * ihM;
             accY -= ch;
-            svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + accY + '" width="' + bwM + '" height="' + ch + '" fill="' + contractorColor(c, ci) + '"/>';
-            if (ch >= 14) {
-              svgM += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">' + Math.round(cv) + '</text>';
-            }
+            svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + accY + '" width="' + bwM + '" height="' + ch + '" fill="' + contractorColor(c, ci) + '" stroke="#ffffff" stroke-width="1"/>';
+            if (ch >= 14) svgM += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">' + Math.round(cv) + '</text>';
           });
           svgM += '<text x="' + cx + '" y="' + (accY - 6) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + wk.avg + '</text>';
         }
@@ -511,30 +542,20 @@
       return;
     }
 
-    // WEEK MODE: Stacked (0-based accurate proportions + in-bar labels) OR Grouped (side-by-side columns per contractor)
     var isGrouped = state.chartStyle === 'grouped';
     var maxVal = 0;
     dates.forEach(function (d) {
       if (isGrouped) {
-        contractors.forEach(function (c) {
-          var v = (byDateC[d] && byDateC[d][c]) || 0;
-          if (v > maxVal) maxVal = v;
-        });
+        contractors.forEach(function (c) { var v = (byDateC[d] && byDateC[d][c]) || 0; if (v > maxVal) maxVal = v; });
       } else if (byDate[d] !== undefined && byDate[d] > maxVal) {
         maxVal = byDate[d];
       }
     });
     var step = isGrouped ? 10 : 20;
     var yMax = Math.max(step, Math.ceil((maxVal + 4) / step) * step);
-
     var w = 490, h = 196, padL = 32, padR = 10, padT = 26, padB = 28;
     var iw = w - padL - padR, ih = h - padT - padB;
-    var descW = dates.map(function (d) {
-      if (byDate[d] === undefined) return fmtDM(d) + ': chưa có báo cáo';
-      var parts = contractors.map(function (c) { return c + ' ' + ((byDateC[d] && byDateC[d][c]) || 0); }).join(', ');
-      return fmtDM(d) + ': tổng ' + byDate[d] + ' (' + parts + ')';
-    }).join('; ');
-    var svg = '<title>Quân số theo ngày chia màu theo nhà thầu</title><desc>' + esc(descW) + '</desc>';
+    var svg = '<title>Quân số theo ngày chia màu theo nhà thầu</title>';
 
     for (var g = 0; g <= 2; g++) {
       var gv = Math.round((yMax * g) / 2);
@@ -543,115 +564,155 @@
       svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3) + '" text-anchor="end" fill="#9ca3af" font-size="10">' + gv + '</text>';
     }
 
-    var slot = iw / dates.length;
-    var barW = Math.min(44, slot * 0.62);
-
-    dates.forEach(function (d) {
-      var idxD = dates.indexOf(d);
+    var slot = iw / dates.length, barW = Math.min(44, slot * 0.62);
+    dates.forEach(function (d, idxD) {
       var cx = padL + (idxD + 0.5) * slot;
       if (byDate[d] === undefined) {
         svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + 4) + '" width="' + barW + '" height="' + (ih - 4) + '" rx="7" fill="none" stroke="#e2e8f0" stroke-dasharray="4 4"/>';
       } else if (isGrouped) {
         var activeCs = contractors.filter(function (c) { return (byDateC[d] && byDateC[d][c]) > 0; });
-        var nC = Math.max(1, activeCs.length);
-        var subGap = 2;
-        var grpW = Math.min(slot * 0.82, 54);
-        var subW = (grpW - subGap * (nC - 1)) / nC;
-        var startX = cx - grpW / 2;
+        var nC = Math.max(1, activeCs.length), subGap = 2, grpW = Math.min(slot * 0.82, 54), subW = (grpW - subGap * (nC - 1)) / nC, startX = cx - grpW / 2;
         var inner = '';
         activeCs.forEach(function (c, ci) {
-          var v = byDateC[d][c];
-          var bh = Math.max(6, (v / yMax) * ih);
-          var bx = startX + ci * (subW + subGap);
-          var by = padT + ih - bh;
-          var col = contractorColor(c, contractors.indexOf(c));
-          inner += '<rect x="' + bx + '" y="' + by + '" width="' + subW + '" height="' + bh + '" rx="3" fill="' + col + '"/>';
+          var v = byDateC[d][c], bh = Math.max(6, (v / yMax) * ih), bx = startX + ci * (subW + subGap), by = padT + ih - bh;
+          inner += '<rect x="' + bx + '" y="' + by + '" width="' + subW + '" height="' + bh + '" rx="3" fill="' + contractorColor(c, contractors.indexOf(c)) + '"/>';
           inner += '<text x="' + (bx + subW / 2) + '" y="' + (by - 4) + '" text-anchor="middle" fill="#111827" font-size="9.5" font-weight="800">' + v + '</text>';
         });
-        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + '">' + inner + '</g>';
+        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button">' + inner + '</g>';
       } else {
-        var accY = padT + ih;
-        var total = byDate[d];
-        var segs = '';
+        var accY = padT + ih, total = byDate[d], segs = '';
         var activeOrder = contractors.filter(function (c) { return (byDateC[d] && byDateC[d][c]) > 0; });
         activeOrder.forEach(function (c, si) {
-          var v = byDateC[d][c];
-          var ch = Math.max(4, (v / yMax) * ih);
+          var v = byDateC[d][c], ch = Math.max(4, (v / yMax) * ih);
           accY -= ch;
           var col = contractorColor(c, contractors.indexOf(c));
-          var isTop = si === activeOrder.length - 1;
-          segs += '<rect x="' + (cx - barW / 2) + '" y="' + accY + '" width="' + barW + '" height="' + ch + '" rx="' + (isTop ? 5 : 1) + '" fill="' + col + '" stroke="#ffffff" stroke-width="1"/>';
-          if (ch >= 15) {
-            segs += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800">' + v + '</text>';
-          }
+          segs += '<rect x="' + (cx - barW / 2) + '" y="' + accY + '" width="' + barW + '" height="' + ch + '" rx="' + (si === activeOrder.length - 1 ? 5 : 1) + '" fill="' + col + '" stroke="#ffffff" stroke-width="1"/>';
+          if (ch >= 15) segs += '<text x="' + cx + '" y="' + (accY + ch / 2 + 3.5) + '" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800">' + v + '</text>';
         });
         if (state.selectedDay === d) {
           segs += '<rect x="' + (cx - barW / 2 - 2) + '" y="' + (accY - 2) + '" width="' + (barW + 4) + '" height="' + (padT + ih - accY + 4) + '" rx="7" fill="none" stroke="#111827" stroke-width="1.6"/>';
         }
         segs += '<text x="' + cx + '" y="' + (accY - 7) + '" text-anchor="middle" fill="#111827" font-size="11.5" font-weight="800">' + total + '</text>';
-        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + ': ' + total + ' người">' + segs + '</g>';
+        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button">' + segs + '</g>';
       }
       svg += '<text x="' + cx + '" y="' + (h - 8) + '" text-anchor="middle" fill="' + (state.selectedDay === d ? '#1472f4' : '#6b7280') + '" font-size="10.5" font-weight="' + (state.selectedDay === d ? '800' : '500') + '">' + fmtDM(d) + '</text>';
     });
 
     box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="196" role="img">' + svg + '</svg>';
     box.querySelectorAll('[data-bar-date]').forEach(function (g) {
-      var toggle = function () {
-        var d = g.getAttribute('data-bar-date');
-        state.selectedDay = state.selectedDay === d ? '' : d;
-        renderAll();
-      };
+      var toggle = function () { state.selectedDay = state.selectedDay === g.getAttribute('data-bar-date') ? '' : g.getAttribute('data-bar-date'); renderAll(); };
       g.addEventListener('click', toggle);
       g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
     });
   }
 
-  function renderCategorySummary(scopeReports) {
+  function renderCategoryOrLocationSummary(scopeReports, overlaps) {
     var box = $('categorySummary');
     var clearCatBtn = $('btnClearCatFilter');
-    if (state.selectedCategory) {
-      clearCatBtn.style.display = 'inline-block';
-      clearCatBtn.textContent = state.selectedCategory + ' ×';
-    } else {
-      clearCatBtn.style.display = 'none';
-    }
-
-    var allItems = [];
-    scopeReports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allItems.push(w); }); });
-    var counts = {};
-    allItems.forEach(function (w) { counts[w.category] = (counts[w.category] || 0) + 1; });
-
-    var uniqueTasks = countUniqueTaskKeys(scopeReports);
-    var rows = CATEGORIES.filter(function (c) { return counts[c] > 0; });
-
-    if (!rows.length) {
-      box.innerHTML = '<div class="empty-state">Chưa có đầu việc trong khoảng thời gian này.</div>';
-      return;
-    }
-
-    box.innerHTML = '<div class="cat-list">' + rows.map(function (c) {
-      var active = state.selectedCategory === c;
-      return '<button class="cat-row' + (active ? ' active' : '') + '" data-cat="' + esc(c) + '">' +
-        '<span>' + esc(c) + '</span>' +
-        '<span class="cat-right"><span>' + counts[c] + ' lượt</span><span class="cat-chevron">&rsaquo;</span></span>' +
-        '</button>';
-    }).join('') + '</div>' +
-    '<div class="cat-footnote">' + allItems.length + ' lượt trong báo cáo · ' + uniqueTasks.length + ' công việc duy nhất (chưa đồng nghĩa ' + allItems.length + ' công việc duy nhất)</div>';
-
-    box.querySelectorAll('[data-cat]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var c = btn.getAttribute('data-cat');
-        state.selectedCategory = state.selectedCategory === c ? '' : c;
-        renderAll();
-      });
+    document.querySelectorAll('#summaryModeSeg .mini-seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-smode') === state.summaryMode);
     });
+
+    if (state.summaryMode === 'location') {
+      $('rightCardTitle').textContent = 'Tóm tắt công việc theo vị trí';
+      $('rightCardSub').textContent = 'Bấm khu vực để lọc bảng công việc bên dưới';
+      clearCatBtn.style.display = 'none';
+
+      var bCounts = {}, bContractors = {};
+      var buildings = getUniqueBuildings();
+      var contractors = getUniqueContractors();
+      scopeReports.forEach(function (r) {
+        (r.workItems || []).forEach(function (w) {
+          var seen = {};
+          (w.areas || []).forEach(function (a) {
+            if (seen[a.building]) return;
+            seen[a.building] = true;
+            bCounts[a.building] = (bCounts[a.building] || 0) + 1;
+            if (!bContractors[a.building]) bContractors[a.building] = {};
+            bContractors[a.building][r.contractor] = true;
+          });
+        });
+      });
+
+      var activeB = $('filterBuilding').value;
+      var rowsB = buildings.filter(function (b) { return bCounts[b] > 0; });
+      box.innerHTML = rowsB.length
+        ? '<div class="cat-list">' + rowsB.map(function (b) {
+            var dots = Object.keys(bContractors[b] || {}).sort().map(function (c) {
+              return '<span class="c-dot-inline" style="background:' + contractorColor(c, contractors.indexOf(c)) + ';margin-right:3px" title="' + esc(c) + '"></span>';
+            }).join('');
+            return '<button class="cat-row' + (activeB === b ? ' active' : '') + '" data-bfilter="' + esc(b) + '">' +
+              '<span>' + esc(b) + ' <span style="margin-left:6px">' + dots + '</span></span>' +
+              '<span class="cat-right"><span>' + bCounts[b] + ' lượt</span><span class="cat-chevron">&rsaquo;</span></span>' +
+            '</button>';
+          }).join('') + '</div>'
+        : '<div class="empty-state">Chưa có dữ liệu vị trí.</div>';
+
+      box.querySelectorAll('[data-bfilter]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var b = btn.getAttribute('data-bfilter');
+          $('filterBuilding').value = $('filterBuilding').value === b ? '' : b;
+          state.selectedRowId = '';
+          renderAll();
+        });
+      });
+    } else {
+      $('rightCardTitle').textContent = 'Tóm tắt công việc theo hạng mục';
+      $('rightCardSub').textContent = 'Bấm một nhóm để mở danh sách process, vị trí, nhà thầu';
+      if (state.selectedCategory) {
+        clearCatBtn.style.display = 'inline-block';
+        clearCatBtn.textContent = state.selectedCategory + ' ×';
+      } else {
+        clearCatBtn.style.display = 'none';
+      }
+
+      var allItems = [];
+      scopeReports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allItems.push(w); }); });
+      var counts = {};
+      allItems.forEach(function (w) { counts[w.category] = (counts[w.category] || 0) + 1; });
+      var uniqueTasks = countUniqueTaskKeys(scopeReports);
+      var rows = CATEGORIES.filter(function (c) { return counts[c] > 0; });
+
+      box.innerHTML = rows.length
+        ? '<div class="cat-list">' + rows.map(function (c) {
+            return '<button class="cat-row' + (state.selectedCategory === c ? ' active' : '') + '" data-cat="' + esc(c) + '">' +
+              '<span>' + esc(c) + '</span>' +
+              '<span class="cat-right"><span>' + counts[c] + ' lượt</span><span class="cat-chevron">&rsaquo;</span></span>' +
+            '</button>';
+          }).join('') + '</div>' +
+          '<div class="cat-footnote">' + allItems.length + ' lượt trong báo cáo · ' + uniqueTasks.length + ' công việc duy nhất</div>'
+        : '<div class="empty-state">Chưa có đầu việc.</div>';
+
+      box.querySelectorAll('[data-cat]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var c = btn.getAttribute('data-cat');
+          state.selectedCategory = state.selectedCategory === c ? '' : c;
+          renderAll();
+        });
+      });
+    }
+
+    // Compact overlap notice
+    var ovBox = $('overlapMiniAlert');
+    if (overlaps.length) {
+      var latestOv = overlaps[0];
+      ovBox.innerHTML = '<div class="overlap-alert">' +
+        '<strong>Trùng khu vực thi công (' + overlaps.length + ' lượt cùng tầng/ngày)</strong>' +
+        'Gần nhất ' + fmtDM(latestOv.date) + ': <b>' + esc(latestOv.building) + ' · ' + esc(latestOv.floor) + '</b> (' + esc(latestOv.contractorList.join(' + ')) + '). ' +
+        '<button class="link-btn" id="btnGoLocations" style="font-size:12px">Xem chi tiết vị trí &rarr;</button>' +
+      '</div>';
+      $('btnGoLocations').addEventListener('click', function () { switchTab('locations'); });
+    } else {
+      ovBox.innerHTML = '';
+    }
   }
 
-  function renderMasterDetail(scopeReports) {
+  function renderMasterDetail(scopeReports, overlaps) {
     var rows = flattenWorkRows(scopeReports, true);
     var chips = [];
     if (state.selectedDay) chips.push('<button class="chip-clear" data-clear="day">Ngày ' + fmtDM(state.selectedDay) + ' ×</button>');
     if (state.selectedCategory) chips.push('<button class="chip-clear" data-clear="cat">' + esc(state.selectedCategory) + ' ×</button>');
+    if ($('filterBuilding').value) chips.push('<button class="chip-clear" data-clear="bld">' + esc($('filterBuilding').value) + ' ×</button>');
     if (state.onlyNoStatus) chips.push('<button class="chip-clear" data-clear="nostatus">Chưa có trạng thái ×</button>');
     $('activeChips').innerHTML = chips.join('');
     $('activeChips').querySelectorAll('[data-clear]').forEach(function (b) {
@@ -659,6 +720,7 @@
         var k = b.getAttribute('data-clear');
         if (k === 'day') state.selectedDay = '';
         if (k === 'cat') state.selectedCategory = '';
+        if (k === 'bld') $('filterBuilding').value = '';
         if (k === 'nostatus') state.onlyNoStatus = false;
         renderAll();
       });
@@ -671,12 +733,9 @@
       return;
     }
 
-    // Keep selection valid
     var selRow = rows.find(function (r) { return r.rowId === state.selectedRowId; }) || rows[0];
     state.selectedRowId = selRow.rowId;
-
-    var previewLimit = 8;
-    var shown = rows.slice(0, previewLimit);
+    var shown = rows.slice(0, 8);
     $('masterCountLabel').textContent = 'Hiển thị ' + shown.length + ' / ' + rows.length + ' lượt công việc';
 
     var contractors = getUniqueContractors();
@@ -685,10 +744,11 @@
       var selected = row.rowId === state.selectedRowId;
       var titleParts = splitShortTitle(w.text);
       var col = contractorColor(r.contractor, contractors.indexOf(r.contractor));
+      var areaSummary = (w.areas || []).map(function (a) { return a.building + ' · ' + a.floor; }).join(', ');
       return '<tr class="master-row' + (selected ? ' selected' : '') + '" data-row-id="' + esc(row.rowId) + '" tabindex="0">' +
         '<td><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span></td>' +
         '<td><div class="proc-title">' + esc(titleParts.head) + '</div>' + (titleParts.tail ? '<div class="proc-sub">' + esc(titleParts.tail) + '</div>' : '') + '</td>' +
-        '<td class="loc-cell">' + esc(w.location || '—') + '</td>' +
+        '<td class="loc-cell"><strong style="color:var(--text-2)">' + esc(areaSummary) + '</strong><div>' + esc(w.location || '—') + '</div></td>' +
         '<td><span class="c-dot-inline" style="background:' + col + '"></span><strong>' + esc(r.contractor) + '</strong><div class="proc-sub">' + fmtDM(r.date) + '</div></td>' +
         '<td style="text-align:right;white-space:nowrap"><strong>' + (r.manpower && r.manpower.total ? r.manpower.total : 0) + '</strong> <span class="proc-sub" style="display:inline">người</span></td>' +
         '<td><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></td>' +
@@ -696,20 +756,20 @@
     }).join('');
 
     $('masterTableBox').innerHTML =
-      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí</th><th>Nhà thầu</th><th style="text-align:right">Quân số</th><th>Trạng thái</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí &amp; trục</th><th>Nhà thầu</th><th style="text-align:right">Quân số</th><th>Trạng thái</th></tr></thead><tbody>' +
       bodyHtml + '</tbody></table>';
 
     $('masterTableBox').querySelectorAll('[data-row-id]').forEach(function (tr) {
       var pick = function () {
         state.selectedRowId = tr.getAttribute('data-row-id');
         state.showRawInInspector = false;
-        renderMasterDetail(scopeReports);
+        renderMasterDetail(scopeReports, overlaps);
       };
       tr.addEventListener('click', pick);
       tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     });
 
-    renderInspector(selRow, scopeReports);
+    renderInspector(selRow, scopeReports, overlaps);
   }
 
   function splitShortTitle(text) {
@@ -720,7 +780,7 @@
     return { head: s.slice(0, idx), tail: s.slice(idx).trim() };
   }
 
-  function renderInspector(row, scopeReports) {
+  function renderInspector(row, scopeReports, overlaps) {
     var r = row.report, w = row.item, mp = r.manpower || {};
     var sameTaskDates = [];
     scopeReports.forEach(function (rep) {
@@ -733,6 +793,17 @@
       ? ('Tiếp diễn ' + sameTaskDates.length + ' ngày (' + fmtDM(sameTaskDates[0]) + ' → ' + fmtDM(sameTaskDates[sameTaskDates.length - 1]) + ')')
       : ('Ghi nhận ngày ' + fmtDM(r.date));
 
+    var areaTags = (w.areas || []).map(function (a) {
+      return '<span class="area-tag"><strong>' + esc(a.building) + ' · ' + esc(a.floor) + '</strong>' + (a.axes ? ' — ' + esc(a.axes) : '') + '</span>';
+    }).join('');
+
+    var matchingOverlaps = overlaps.filter(function (ov) {
+      return ov.date === r.date && (w.areas || []).some(function (a) { return a.building === ov.building && a.floor === ov.floor; });
+    });
+    var ovHtml = matchingOverlaps.length
+      ? '<div class="overlap-alert" style="margin:10px 0"><strong>Lưu ý phối hợp mặt bằng</strong>Cùng ngày ' + fmtDM(r.date) + ' tại <b>' + esc(matchingOverlaps[0].building) + ' · ' + esc(matchingOverlaps[0].floor) + '</b> có: ' + esc(matchingOverlaps[0].contractorList.join(', ')) + '.</div>'
+      : '';
+
     var statusNotice = w.status === 'ai_chua_xac_dinh'
       ? '<div class="insp-notice"><span class="insp-notice-dot"></span><div><strong>Trạng thái chưa có trong nguồn</strong>Hiển thị để giám sát; không cho sửa trên web.</div></div>'
       : '<div class="insp-block"><div class="insp-k">Trạng thái</div><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>';
@@ -744,34 +815,143 @@
         '<div class="insp-meta-sub">Tổng quân số ngày: <strong>' + (mp.total || 0) + ' người</strong>' + (r.krNote ? ' · ' + esc(r.krNote) : '') + '</div>' +
       '</div>' +
       '<div class="insp-block"><div class="insp-k">Hạng mục</div><div class="insp-val"><strong>' + esc(w.category) + '</strong> · <span class="muted-small">' + esc(continuity) + '</span></div></div>' +
+      '<div class="insp-block"><div class="insp-k">Khu vực · Tầng · Trục</div><div>' + areaTags + '</div></div>' +
+      ovHtml +
       '<div class="insp-block"><div class="insp-k">Process / Công việc theo nguồn</div><div class="insp-val">' + esc(w.text) + '</div></div>' +
-      '<div class="insp-block"><div class="insp-k">Vị trí</div><div class="insp-val">' + esc(w.location || (r.zones || []).join(' · ') || '—') + '</div></div>' +
       statusNotice +
       '<button class="zalo-source-btn" id="btnToggleInspRaw"><span>' + (state.showRawInInspector ? 'Ẩn tin gốc Zalo' : 'Xem tin gốc Zalo') + '</span><span>&rsaquo;</span></button>' +
       (state.showRawInInspector ? '<div class="raw-box">' + esc(r.raw || '') + '</div>' : '');
 
     $('btnToggleInspRaw').addEventListener('click', function () {
       state.showRawInInspector = !state.showRawInInspector;
-      renderInspector(row, scopeReports);
+      renderInspector(row, scopeReports, overlaps);
     });
+  }
+
+  function renderLocationsTab(dates, scopeReports, overlaps) {
+    var contractors = getUniqueContractors();
+    var buildings = getUniqueBuildings();
+
+    // Top overlap banner
+    if (overlaps.length) {
+      $('overlapBanner').innerHTML = '<div class="overlap-alert" style="margin-top:0">' +
+        '<strong>Cảnh báo phối hợp mặt bằng (' + overlaps.length + ' khu vực có từ 2 nhà thầu làm chung tầng/ngày)</strong>' +
+        overlaps.map(function (ov) {
+          var detail = ov.entries.map(function (e) { return e.contractor + ' (' + (e.axes || '—') + ')'; }).join(' · ');
+          return '<div style="margin-top:4px">• <b>' + fmtDM(ov.date) + ' — ' + esc(ov.building) + ' · ' + esc(ov.floor) + '</b>: ' + esc(detail) + '</div>';
+        }).join('') +
+      '</div>';
+    } else {
+      $('overlapBanner').innerHTML = '';
+    }
+
+    // Building cards
+    var bMap = {};
+    buildings.forEach(function (b) { bMap[b] = { floors: {}, contractors: {}, count: 0 }; });
+    scopeReports.forEach(function (r) {
+      (r.workItems || []).forEach(function (w) {
+        (w.areas || []).forEach(function (a) {
+          if (!bMap[a.building]) bMap[a.building] = { floors: {}, contractors: {}, count: 0 };
+          var bm = bMap[a.building];
+          bm.count += 1;
+          bm.contractors[r.contractor] = true;
+          if (!bm.floors[a.floor]) bm.floors[a.floor] = [];
+          bm.floors[a.floor].push({ date: r.date, contractor: r.contractor, axes: a.axes, category: w.category, text: w.text });
+        });
+      });
+    });
+
+    $('buildingCards').innerHTML = buildings.map(function (b) {
+      var bm = bMap[b] || { floors: {}, contractors: {}, count: 0 };
+      var bOverlaps = overlaps.filter(function (o) { return o.building === b; });
+      var floorNames = Object.keys(bm.floors);
+      var cPills = Object.keys(bm.contractors).sort().map(function (c) {
+        return '<span class="pill"><span class="c-dot-inline" style="background:' + contractorColor(c, contractors.indexOf(c)) + '"></span>' + esc(c) + '</span>';
+      }).join('');
+
+      var floorHtml = floorNames.length ? floorNames.map(function (fl) {
+        var entries = bm.floors[fl].slice().sort(function (a, b2) { return b2.date.localeCompare(a.date); });
+        var hasFlOv = bOverlaps.some(function (o) { return o.floor === fl; });
+        return '<div class="floor-row">' +
+          '<div class="floor-top"><span class="floor-name">' + esc(fl) + '</span>' + (hasFlOv ? '<span class="b-overlap-pill">Trùng nhà thầu</span>' : '<span class="muted-small">' + entries.length + ' lượt</span>') + '</div>' +
+          entries.slice(0, 4).map(function (e) {
+            return '<div class="floor-entry"><span class="c-dot-inline" style="background:' + contractorColor(e.contractor, contractors.indexOf(e.contractor)) + '"></span><b>' + esc(e.contractor) + '</b> (' + fmtDM(e.date) + '): ' + esc(e.axes || e.text.slice(0, 48)) + '</div>';
+          }).join('') +
+        '</div>';
+      }).join('') : '<div class="empty-state" style="padding:14px">Chưa có ghi nhận trong khoảng này.</div>';
+
+      return '<article class="b-card' + (bOverlaps.length ? ' has-overlap' : '') + '">' +
+        '<div class="b-head"><h3 class="b-title">' + esc(b) + '</h3>' +
+        (bOverlaps.length ? '<span class="b-overlap-pill">' + bOverlaps.length + ' lượt trùng</span>' : '<span class="muted-small">' + bm.count + ' lượt</span>') + '</div>' +
+        '<div class="role-row">' + (cPills || '<span class="muted-small">—</span>') + '</div>' +
+        floorHtml +
+        '<button class="link-btn" data-drill-bld="' + esc(b) + '" style="margin-top:auto;text-align:left">Lọc "' + esc(b) + '" trên Tổng quan &rarr;</button>' +
+      '</article>';
+    }).join('');
+
+    $('buildingCards').querySelectorAll('[data-drill-bld]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        $('filterBuilding').value = btn.getAttribute('data-drill-bld');
+        switchTab('overview');
+        renderAll();
+      });
+    });
+
+    // Location x Date matrix
+    var repDates = [];
+    scopeReports.forEach(function (r) { if (repDates.indexOf(r.date) === -1) repDates.push(r.date); });
+    repDates.sort();
+    var zoneKeys = [], zMap = {};
+    scopeReports.forEach(function (r) {
+      (r.workItems || []).forEach(function (w) {
+        (w.areas || []).forEach(function (a) {
+          var zk = a.building + ' · ' + a.floor;
+          if (!zMap[zk]) { zMap[zk] = {}; zoneKeys.push(zk); }
+          if (!zMap[zk][r.date]) zMap[zk][r.date] = [];
+          var label = r.contractor + (a.axes ? ' (' + a.axes + ')' : '');
+          if (zMap[zk][r.date].every(function (x) { return x.label !== label; })) {
+            zMap[zk][r.date].push({ contractor: r.contractor, label: label });
+          }
+        });
+      });
+    });
+    zoneKeys.sort();
+
+    $('locationMatrixBox').innerHTML = zoneKeys.length && repDates.length
+      ? '<div class="table-wrap"><table><thead><tr><th>Khu vực · Tầng</th>' +
+        repDates.map(function (d) { return '<th>' + fmtDM(d) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' +
+        zoneKeys.map(function (zk) {
+          return '<tr><td><strong>' + esc(zk) + '</strong></td>' + repDates.map(function (d) {
+            var arr = zMap[zk][d] || [];
+            if (!arr.length) return '<td class="muted-small">—</td>';
+            var uniqC = {};
+            arr.forEach(function (x) { uniqC[x.contractor] = true; });
+            var ovBadge = Object.keys(uniqC).length >= 2 ? '<div style="margin-bottom:4px"><span class="b-overlap-pill">Trùng tầng</span></div>' : '';
+            return '<td>' + ovBadge + arr.map(function (x) {
+              return '<div style="margin-bottom:3px;font-size:11.5px"><span class="c-dot-inline" style="background:' + contractorColor(x.contractor, contractors.indexOf(x.contractor)) + '"></span>' + esc(x.label) + '</div>';
+            }).join('') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<div class="empty-state">Chưa có dữ liệu vị trí trong khoảng này.</div>';
   }
 
   function renderFullDetails(scopeReports) {
     var box = $('fullDetailsContainer');
     var q = $('filterSearch').value.trim().toLowerCase();
+    var building = $('filterBuilding').value;
+    var contractors = getUniqueContractors();
     var items = scopeReports.filter(function (r) {
       if (!q) return true;
       var hay = [r.contractor, r.date, (r.zones || []).join(' '), (r.workItems || []).map(function (w) { return w.text + ' ' + w.category + ' ' + w.location; }).join(' ')].join(' ').toLowerCase();
       return hay.indexOf(q) !== -1;
     });
 
-    if (!items.length) {
-      box.innerHTML = '<div class="empty-state">Không có báo cáo trong khoảng thời gian này.</div>';
-      return;
-    }
+    if (!items.length) { box.innerHTML = '<div class="empty-state">Không có báo cáo trong khoảng thời gian này.</div>'; return; }
 
     box.innerHTML = '<div class="contractor-grid">' + items.map(function (r) {
       var mp = r.manpower || {};
+      var col = contractorColor(r.contractor, contractors.indexOf(r.contractor));
       var pills = [
         mp.manager ? '<span class="pill">Manager<strong>' + mp.manager + '</strong></span>' : '',
         mp.worker ? '<span class="pill">Worker<strong>' + mp.worker + '</strong></span>' : '',
@@ -780,17 +960,20 @@
         mp.korean ? '<span class="pill pill-kr">KR<strong>' + mp.korean + '</strong></span>' : ''
       ].filter(Boolean).join('');
 
-      var wi = (r.workItems || []).map(function (w) {
+      var wi = (r.workItems || []).filter(function (w) { return itemMatchesBuilding(w, building); }).map(function (w) {
+        var areasHtml = (w.areas || []).map(function (a) {
+          return '<span class="area-tag"><strong>' + esc(a.building) + ' · ' + esc(a.floor) + '</strong>' + (a.axes ? ' ' + esc(a.axes) : '') + '</span>';
+        }).join('');
         return '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:#fafcff">' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>' +
-          '<div style="font-size:12.5px">' + esc(w.text) + '</div>' +
-          (w.location ? '<div class="muted-small" style="margin-top:2px">' + esc(w.location) + '</div>' : '') +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:5px"><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>' +
+          '<div style="font-size:12.5px;margin-bottom:5px">' + esc(w.text) + '</div>' +
+          '<div>' + areasHtml + '</div>' +
         '</div>';
       }).join('');
 
       return '<article class="r-card">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">' +
-          '<div><strong style="font-size:15.5px">' + esc(r.contractor) + '</strong><div class="muted-small">' + fmtVN(r.date) + (r.reportedAt ? ' · ' + esc(r.reportedAt) : '') + '</div></div>' +
+          '<div><span class="c-dot-inline" style="background:' + col + '"></span><strong style="font-size:15.5px">' + esc(r.contractor) + '</strong><div class="muted-small">' + fmtVN(r.date) + (r.reportedAt ? ' · ' + esc(r.reportedAt) : '') + '</div></div>' +
           '<span class="badge badge-ong" style="font-size:12.5px">' + (mp.total || 0) + ' người</span>' +
         '</div>' +
         '<div class="role-row">' + pills + '</div>' +
@@ -854,10 +1037,12 @@
     renderHeader();
     var dates = getPeriodDates();
     var scopeReports = getScopeReports(dates);
-    renderKPIs(dates, scopeReports);
+    var overlaps = detectOverlaps(scopeReports);
+    renderKPIs(dates, scopeReports, overlaps);
     renderChart(dates, scopeReports);
-    renderCategorySummary(scopeReports);
-    renderMasterDetail(scopeReports);
+    renderCategoryOrLocationSummary(scopeReports, overlaps);
+    renderMasterDetail(scopeReports, overlaps);
+    renderLocationsTab(dates, scopeReports, overlaps);
     renderFullDetails(scopeReports);
     renderStatusTab();
   }
@@ -881,13 +1066,16 @@
 
   function exportCsv() {
     var items = getScopeReports(getPeriodDates());
-    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'HangMuc', 'TrangThai', 'ViTri', 'CongViec'];
+    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'HangMuc', 'KhuVuc', 'Tang', 'Truc', 'TrangThai', 'CongViec'];
     var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
     var lines = [hdr.join(',')];
     items.forEach(function (r) {
       var mp = r.manpower || {};
       (r.workItems || [{}]).forEach(function (w) {
-        lines.push([r.date, r.contractor, r.reportedAt || '', mp.total || 0, mp.korean || 0, mp.manager || 0, mp.safety || 0, mp.worker || 0, mp.signal || 0, w.category || '', STATUS_LABEL[w.status] || '', w.location || '', w.text || ''].map(q).join(','));
+        var areas = w.areas && w.areas.length ? w.areas : [{ building: '', floor: '', axes: w.location || '' }];
+        areas.forEach(function (a) {
+          lines.push([r.date, r.contractor, r.reportedAt || '', mp.total || 0, mp.korean || 0, mp.manager || 0, mp.safety || 0, mp.worker || 0, mp.signal || 0, w.category || '', a.building || '', a.floor || '', a.axes || '', STATUS_LABEL[w.status] || '', w.text || ''].map(q).join(','));
+        });
       });
     });
     var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -904,7 +1092,10 @@
     var lines = ['TỔNG HỢP LGIT-V4 (' + $('periodLabel').textContent + ')', ''];
     items.forEach(function (r) {
       lines.push('• ' + fmtDM(r.date) + ' | ' + r.contractor + ': ' + r.manpower.total + ' người');
-      (r.workItems || []).forEach(function (w) { lines.push('   - [' + w.category + '] ' + w.text); });
+      (r.workItems || []).forEach(function (w) {
+        var loc = (w.areas || []).map(function (a) { return a.building + ' ' + a.floor; }).join(', ');
+        lines.push('   - [' + w.category + ' | ' + loc + '] ' + w.text);
+      });
     });
     navigator.clipboard.writeText(lines.join('\n')).then(function () { toast('Đã copy tóm tắt Zalo'); });
   }
@@ -918,11 +1109,7 @@
     $('btnRefresh').addEventListener('click', function () { loadFreshData(true); });
 
     document.querySelectorAll('.seg-btn').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.mode = b.getAttribute('data-mode');
-        state.selectedDay = '';
-        renderAll();
-      });
+      b.addEventListener('click', function () { state.mode = b.getAttribute('data-mode'); state.selectedDay = ''; renderAll(); });
     });
 
     $('btnPrevPeriod').addEventListener('click', function () {
@@ -942,13 +1129,15 @@
     });
 
     $('filterContractor').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
+    $('filterBuilding').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
     $('filterSearch').addEventListener('input', function () { renderAll(); });
 
-    document.querySelectorAll('.mini-seg-btn').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.chartStyle = b.getAttribute('data-cstyle');
-        renderAll();
-      });
+    document.querySelectorAll('#chartStyleSeg .mini-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () { state.chartStyle = b.getAttribute('data-cstyle'); renderAll(); });
+    });
+
+    document.querySelectorAll('#summaryModeSeg .mini-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () { state.summaryMode = b.getAttribute('data-smode'); renderAll(); });
     });
 
     $('btnClearDayFilter').addEventListener('click', function () { state.selectedDay = ''; renderAll(); });

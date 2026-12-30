@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LGIT V4 Daily Report — Tổng quan công việc &amp; nhân lực</title>
-  <link rel="stylesheet" href="styles.css?v=20261230-4">
+  <title>LGIT V4 Daily Report — Tổng quan công việc, nhân lực &amp; vị trí</title>
+  <link rel="stylesheet" href="styles.css?v=20261230-5">
 </head>
 <body>
   <div class="mobile-bar">
@@ -36,6 +36,10 @@
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
           Tổng quan
         </button>
+        <button class="nav-item" data-tab="locations">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          Vị trí làm việc
+        </button>
         <button class="nav-item" data-tab="details">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
           Báo cáo chi tiết
@@ -58,14 +62,14 @@
     <main class="main">
       <header class="page-header">
         <div>
-          <h1 class="page-title" id="pageTitle">Tổng quan công việc &amp; nhân lực</h1>
-          <p class="page-sub" id="pageSub">Đọc nhanh tổng quan · bấm dòng để mở chi tiết</p>
+          <h1 class="page-title" id="pageTitle">Tổng quan công việc, nhân lực &amp; vị trí</h1>
+          <p class="page-sub" id="pageSub">Đọc nhanh tổng quan · bấm cột, hạng mục hoặc vị trí để mở chi tiết</p>
         </div>
-        <button class="ai-sync-pill" id="btnRefresh" title="Bấm để tải lại dữ liệu mới nhất từ Git">
+        <button class="ai-sync-pill" id="btnRefresh" title="Bấm để tải lại dữ liệu mới nhất">
           <span class="ai-dot"></span>
           <span>
             <span class="ai-sync-label">Cập nhật dữ liệu</span>
-            <strong class="ai-sync-time" id="aiSyncTime">—</strong>
+            <strong class="ai-sync-time" id="syncTimeText">—</strong>
           </span>
         </button>
       </header>
@@ -88,6 +92,10 @@
           <option value="">Tất cả nhà thầu</option>
         </select>
 
+        <select id="filterBuilding" aria-label="Lọc theo khu vực">
+          <option value="">Tất cả khu vực</option>
+        </select>
+
         <div class="search-wrap">
           <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
           <input type="text" id="filterSearch" placeholder="Tìm process, vị trí, trục, nhà thầu..." aria-label="Tìm kiếm">
@@ -96,7 +104,7 @@
         <span class="ro-hint">Chỉ thay đổi cách xem</span>
       </div>
 
-      <!-- TAB 1: OVERVIEW (MOCKUP 1:1) -->
+      <!-- TAB 1: OVERVIEW -->
       <section id="panel-overview" class="panel active">
         <div class="kpi-grid" id="kpiGrid"></div>
 
@@ -123,19 +131,26 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Tóm tắt công việc theo hạng mục</h2>
-                <p class="card-sub">Bấm một nhóm để mở danh sách process, vị trí, nhà thầu</p>
+                <h2 class="card-title" id="rightCardTitle">Tóm tắt công việc theo hạng mục</h2>
+                <p class="card-sub" id="rightCardSub">Bấm một nhóm để mở danh sách process, vị trí, nhà thầu</p>
               </div>
-              <button class="chip-clear" id="btnClearCatFilter" style="display:none"></button>
+              <div class="stack-row">
+                <div class="mini-seg" id="summaryModeSeg" role="group" aria-label="Kiểu tóm tắt">
+                  <button class="mini-seg-btn active" data-smode="category">Hạng mục</button>
+                  <button class="mini-seg-btn" data-smode="location">Vị trí</button>
+                </div>
+                <button class="chip-clear" id="btnClearCatFilter" style="display:none"></button>
+              </div>
             </div>
             <div id="categorySummary"></div>
+            <div id="overlapMiniAlert"></div>
           </div>
         </div>
 
         <div class="section-head">
           <div>
             <h2 class="section-title">Báo cáo chi tiết</h2>
-            <p class="section-sub" id="detailSubtitle">Bấm một dòng để xem đầy đủ process, vị trí và nguồn</p>
+            <p class="section-sub" id="detailSubtitle">Bấm một dòng để xem đầy đủ process, vị trí, trục và nguồn</p>
           </div>
           <div class="active-chips" id="activeChips"></div>
         </div>
@@ -159,12 +174,36 @@
         </div>
       </section>
 
-      <!-- TAB 2: FULL DETAILS & EXPORT -->
+      <!-- TAB 2: WORK LOCATIONS & COORDINATION -->
+      <section id="panel-locations" class="panel">
+        <div id="overlapBanner" style="margin-bottom:14px"></div>
+
+        <div class="section-head" style="margin-top:0">
+          <div>
+            <h2 class="section-title">Theo dõi khu vực &amp; tầng thi công</h2>
+            <p class="section-sub">Tổng hợp nhà thầu, trục tọa độ và khu vực giao nhau theo từng tòa nhà</p>
+          </div>
+        </div>
+
+        <div class="building-grid" id="buildingCards"></div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Ma trận vị trí làm việc theo ngày</h2>
+              <p class="card-sub">Theo dõi dịch chuyển khu vực &amp; trục của từng nhà thầu qua các ngày</p>
+            </div>
+          </div>
+          <div id="locationMatrixBox"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: FULL DETAILS & EXPORT -->
       <section id="panel-details" class="panel">
         <div class="section-head" style="margin-top:0">
           <div>
             <h2 class="section-title">Toàn bộ báo cáo theo nhà thầu</h2>
-            <p class="section-sub">Xem đầy đủ quân số chi tiết (KR, QL, AT, CN, Signal), đầu việc &amp; tin gốc Zalo</p>
+            <p class="section-sub">Xem đầy đủ quân số chi tiết (KR, QL, AT, CN, Signal), khu vực, đầu việc &amp; tin gốc Zalo</p>
           </div>
           <div class="stack-row">
             <button class="btn btn-sm" id="btnCopySummary">Copy tóm tắt Zalo</button>
@@ -174,7 +213,7 @@
         <div id="fullDetailsContainer"></div>
       </section>
 
-      <!-- TAB 3: DATA STATUS (READ-ONLY) -->
+      <!-- TAB 4: DATA STATUS -->
       <section id="panel-status" class="panel">
         <div class="mid-grid">
           <div class="card">
@@ -202,7 +241,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-title">Nhật ký cập nhật dữ liệu</h2>
-              <p class="card-sub">Chỉ đọc · mọi cập nhật đẩy tự động từ Zalo vào Git</p>
+              <p class="card-sub">Chỉ đọc · dữ liệu được tổng hợp tự động từ nhóm Zalo</p>
             </div>
           </div>
           <div id="syncLogList"></div>
@@ -213,6 +252,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261230-4"></script>
+  <script src="app.js?v=20261230-5"></script>
 </body>
 </html>
