@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LGIT V4 Daily Report — Tổng quan công việc, nhân lực &amp; vị trí</title>
-  <link rel="stylesheet" href="styles.css?v=20261230-6">
+  <link rel="stylesheet" href="styles.css?v=20261230-7">
 </head>
 <body>
   <div class="mobile-bar">
@@ -101,11 +101,14 @@
           <input type="text" id="filterSearch" placeholder="Tìm process, vị trí, trục, nhà thầu..." aria-label="Tìm kiếm">
         </div>
 
-        <span class="ro-hint">Chỉ thay đổi cách xem</span>
+        <button class="overlap-toggle" id="btnOnlyOverlap" aria-pressed="false" title="Chỉ lọc các hạng mục đang trùng mặt bằng/tầng">Chỉ xem trùng</button>
+
+        <span class="ro-hint">Chỉ xem</span>
       </div>
 
       <!-- TAB 1: OVERVIEW -->
       <section id="panel-overview" class="panel active">
+        <div class="cm-strip" id="cmExceptionStrip" aria-label="Tóm tắt ngoại lệ cần chú ý"></div>
         <div class="kpi-grid" id="kpiGrid"></div>
 
         <div class="mid-grid">
@@ -252,6 +255,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261230-6"></script>
+  <script src="app.js?v=20261230-7"></script>
 </body>
 </html>

@@ -36,7 +36,9 @@
     anchorDate: '2026-12-30',
     monthAnchor: '2026-12',
     selectedDay: '',
+    selectedFloor: '',
     selectedCategory: '',
+    onlyOverlap: false,
     onlyNoStatus: false,
     selectedRowId: '',
     showRawInInspector: false,
@@ -196,6 +198,45 @@
     });
   }
 
+  function parseAxisBoxes(axesStr) {
+    // Extract pairs of (Xmin..Xmax, Ymin..Ymax) from strings like "X2-X8 / Y1-Y10 & X13-X18 / Y10-Y18"
+    var boxes = [];
+    var parts = String(axesStr || '').split(/[&,;]+/);
+    parts.forEach(function (part) {
+      var mx = part.match(/X(\d+)(?:\s*[-–~]\s*X?(\d+))?/i);
+      var my = part.match(/Y(\d+)(?:\s*[-–~]\s*Y?(\d+))?/i);
+      if (mx && my) {
+        var x1 = Number(mx[1]), x2 = mx[2] ? Number(mx[2]) : x1;
+        var y1 = Number(my[1]), y2 = my[2] ? Number(my[2]) : y1;
+        boxes.push({ x1: Math.min(x1, x2), x2: Math.max(x1, x2), y1: Math.min(y1, y2), y2: Math.max(y1, y2) });
+      }
+    });
+    return boxes;
+  }
+
+  function computeAxisOverlap(entries) {
+    // Check if any two entries from DIFFERENT contractors intersect in X-Y
+    var hits = [];
+    for (var i = 0; i < entries.length; i++) {
+      var bA = parseAxisBoxes(entries[i].axes);
+      for (var j = i + 1; j < entries.length; j++) {
+        if (entries[i].contractor === entries[j].contractor) continue;
+        var bB = parseAxisBoxes(entries[j].axes);
+        bA.forEach(function (a) {
+          bB.forEach(function (b) {
+            var ix1 = Math.max(a.x1, b.x1), ix2 = Math.min(a.x2, b.x2);
+            var iy1 = Math.max(a.y1, b.y1), iy2 = Math.min(a.y2, b.y2);
+            if (ix1 <= ix2 && iy1 <= iy2) {
+              var lbl = 'X' + ix1 + (ix2 > ix1 ? '–X' + ix2 : '') + ' / Y' + iy1 + (iy2 > iy1 ? '–Y' + iy2 : '');
+              if (hits.indexOf(lbl) === -1) hits.push(lbl);
+            }
+          });
+        });
+      }
+    }
+    return hits;
+  }
+
   function detectOverlaps(reports) {
     // Group by date + building + floor, deduplicating identical (contractor, axes)
     var map = {};
@@ -203,12 +244,12 @@
       (r.workItems || []).forEach(function (w) {
         (w.areas || []).forEach(function (a) {
           var key = r.date + '|' + a.building + '|' + a.floor;
-          if (!map[key]) map[key] = { date: r.date, building: a.building, floor: a.floor, contractors: {}, seenEntry: {}, entries: [] };
+          if (!map[key]) map[key] = { key: key, date: r.date, building: a.building, floor: a.floor, contractors: {}, seenEntry: {}, entries: [] };
           map[key].contractors[r.contractor] = true;
           var eKey = r.contractor + '|' + (a.axes || '');
           if (!map[key].seenEntry[eKey]) {
             map[key].seenEntry[eKey] = true;
-            map[key].entries.push({ contractor: r.contractor, axes: a.axes, text: w.text });
+            map[key].entries.push({ contractor: r.contractor, axes: a.axes, text: w.text, manpower: (r.manpower && r.manpower.total) || 0 });
           }
         });
       });
@@ -216,21 +257,125 @@
     return Object.keys(map).map(function (k) {
       var g = map[k];
       g.contractorList = Object.keys(g.contractors).sort();
+      g.axisIntersections = computeAxisOverlap(g.entries);
+      g.severe = g.axisIntersections.length > 0;
       return g;
     }).filter(function (g) { return g.contractorList.length >= 2; })
-      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+      .sort(function (a, b) {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return (b.severe ? 1 : 0) - (a.severe ? 1 : 0);
+      });
   }
 
-  function flattenWorkRows(reports, applyInteractiveFilters) {
+  function drillToLocation(date, building, floor) {
+    state.selectedDay = date || '';
+    $('filterBuilding').value = building || '';
+    state.selectedFloor = floor || '';
+    state.selectedCategory = '';
+    state.onlyNoStatus = false;
+    state.selectedRowId = '';
+    switchTab('overview');
+    renderAll();
+    scrollToMaster();
+  }
+
+  function renderCmStrip(scopeReports, overlaps) {
+    var box = $('cmExceptionStrip');
+    var repDates = [];
+    scopeReports.forEach(function (r) { if (repDates.indexOf(r.date) === -1) repDates.push(r.date); });
+    repDates.sort();
+    var latestDate = repDates[repDates.length - 1] || '';
+    var prevDate = repDates.length >= 2 ? repDates[repDates.length - 2] : '';
+
+    // Pill 1: Spatial overlap
+    var latestOv = overlaps.find(function (o) { return o.date === latestDate; }) || overlaps[0];
+    var p1Cls = latestOv ? (latestOv.severe ? 'danger' : 'warn') : 'ok';
+    var p1Val = latestOv
+      ? (fmtDM(latestOv.date) + ' · ' + latestOv.building + ' ' + latestOv.floor + ' (' + latestOv.contractorList.join(' + ') + ')')
+      : 'Không có khu vực trùng tầng/trục';
+    var p1Sub = latestOv
+      ? (latestOv.severe ? ('Giao trực tiếp trục ' + latestOv.axisIntersections.join(', ') + ' · bấm lọc ngay') : 'Cùng tầng nhưng khác vùng trục · bấm xem')
+      : 'Các nhà thầu đang làm tách khu vực';
+
+    // Pill 2: Manpower delta
+    var latestReps = scopeReports.filter(function (r) { return r.date === latestDate; });
+    var prevReps = scopeReports.filter(function (r) { return r.date === prevDate; });
+    var sumNow = latestReps.reduce(function (s, r) { return s + Number((r.manpower && r.manpower.total) || 0); }, 0);
+    var sumPrev = prevReps.reduce(function (s, r) { return s + Number((r.manpower && r.manpower.total) || 0); }, 0);
+    var delta = sumNow - sumPrev;
+    var deltaParts = [];
+    if (prevDate) {
+      getUniqueContractors().forEach(function (c) {
+        var n = latestReps.filter(function (r) { return r.contractor === c; }).reduce(function (s, r) { return s + r.manpower.total; }, 0);
+        var p = prevReps.filter(function (r) { return r.contractor === c; }).reduce(function (s, r) { return s + r.manpower.total; }, 0);
+        if (n !== p) deltaParts.push(c + ' ' + (n - p > 0 ? '+' : '') + (n - p));
+      });
+    }
+    var p2Cls = prevDate && Math.abs(delta) >= 5 ? 'warn' : '';
+    var p2Val = latestDate
+      ? (fmtDM(latestDate) + ': ' + sumNow + ' người' + (prevDate ? ' (' + (delta >= 0 ? '+' : '') + delta + ' vs ' + fmtDM(prevDate) + ')' : ''))
+      : 'Chưa có dữ liệu';
+    var p2Sub = deltaParts.length ? deltaParts.join(' · ') : 'Ổn định so với ngày trước';
+
+    // Pill 3: Latest day coverage
+    var expected = $('filterContractor').value ? [$('filterContractor').value] : state.expectedContractors;
+    var reportedToday = {};
+    latestReps.forEach(function (r) { reportedToday[r.contractor] = true; });
+    var missing = expected.filter(function (c) { return !reportedToday[c]; });
+    var p3Cls = missing.length ? 'danger' : 'ok';
+    var p3Val = latestDate
+      ? ((expected.length - missing.length) + '/' + expected.length + ' nhà thầu đã báo cáo (' + fmtDM(latestDate) + ')')
+      : 'Chưa nhận báo cáo';
+    var p3Sub = missing.length ? ('Thiếu: ' + missing.join(', ') + ' · bấm xem độ phủ') : 'Đủ dữ liệu toàn bộ nhà thầu';
+
+    box.innerHTML =
+      '<button class="cm-pill ' + p1Cls + '" id="cmPillOv">' +
+        '<div class="cm-pill-k">Trùng mặt bằng cần chú ý</div>' +
+        '<div class="cm-pill-v">' + esc(p1Val) + '</div>' +
+        '<div class="cm-pill-s">' + esc(p1Sub) + '</div>' +
+      '</button>' +
+      '<button class="cm-pill ' + p2Cls + '" id="cmPillDelta">' +
+        '<div class="cm-pill-k">Biến động quân số gần nhất</div>' +
+        '<div class="cm-pill-v">' + esc(p2Val) + '</div>' +
+        '<div class="cm-pill-s">' + esc(p2Sub) + '</div>' +
+      '</button>' +
+      '<button class="cm-pill ' + p3Cls + '" id="cmPillCov">' +
+        '<div class="cm-pill-k">Độ phủ báo cáo ngày gần nhất</div>' +
+        '<div class="cm-pill-v">' + esc(p3Val) + '</div>' +
+        '<div class="cm-pill-s">' + esc(p3Sub) + '</div>' +
+      '</button>';
+
+    $('cmPillOv').addEventListener('click', function () {
+      if (latestOv) drillToLocation(latestOv.date, latestOv.building, latestOv.floor);
+      else switchTab('locations');
+    });
+    $('cmPillDelta').addEventListener('click', function () {
+      if (!latestDate) return;
+      state.selectedDay = latestDate;
+      state.selectedFloor = '';
+      renderAll();
+      scrollToMaster();
+    });
+    $('cmPillCov').addEventListener('click', function () { switchTab('status'); });
+  }
+
+  function flattenWorkRows(reports, applyInteractiveFilters, overlaps) {
     var q = $('filterSearch').value.trim().toLowerCase();
     var building = $('filterBuilding').value;
+    var ovKeys = {};
+    (overlaps || []).forEach(function (o) { ovKeys[o.key] = o; });
     var rows = [];
     reports.forEach(function (r) {
       if (applyInteractiveFilters && state.selectedDay && r.date !== state.selectedDay) return;
       (r.workItems || []).forEach(function (w) {
         if (building && !itemMatchesBuilding(w, building)) return;
+        if (applyInteractiveFilters && state.selectedFloor && !(w.areas || []).some(function (a) { return a.floor === state.selectedFloor; })) return;
         if (applyInteractiveFilters && state.selectedCategory && w.category !== state.selectedCategory) return;
         if (applyInteractiveFilters && state.onlyNoStatus && w.status !== 'ai_chua_xac_dinh') return;
+        if (applyInteractiveFilters && state.onlyOverlap) {
+          var isOv = (w.areas || []).some(function (a) { return !!ovKeys[r.date + '|' + a.building + '|' + a.floor]; });
+          if (!isOv) return;
+        }
         if (q) {
           var areaTxt = (w.areas || []).map(function (a) { return a.building + ' ' + a.floor + ' ' + a.axes; }).join(' ');
           var hay = [r.contractor, r.date, w.category, w.taskTitle, w.text, w.location, areaTxt].join(' ').toLowerCase();
@@ -712,19 +857,23 @@
   }
 
   function renderMasterDetail(scopeReports, overlaps) {
-    var rows = flattenWorkRows(scopeReports, true);
+    var rows = flattenWorkRows(scopeReports, true, overlaps);
     var chips = [];
     if (state.selectedDay) chips.push('<button class="chip-clear" data-clear="day">Ngày ' + fmtDM(state.selectedDay) + ' ×</button>');
-    if (state.selectedCategory) chips.push('<button class="chip-clear" data-clear="cat">' + esc(state.selectedCategory) + ' ×</button>');
     if ($('filterBuilding').value) chips.push('<button class="chip-clear" data-clear="bld">' + esc($('filterBuilding').value) + ' ×</button>');
+    if (state.selectedFloor) chips.push('<button class="chip-clear" data-clear="fl">Tầng ' + esc(state.selectedFloor) + ' ×</button>');
+    if (state.selectedCategory) chips.push('<button class="chip-clear" data-clear="cat">' + esc(state.selectedCategory) + ' ×</button>');
+    if (state.onlyOverlap) chips.push('<button class="chip-clear" data-clear="ov">Chỉ xem trùng ×</button>');
     if (state.onlyNoStatus) chips.push('<button class="chip-clear" data-clear="nostatus">Chưa có trạng thái ×</button>');
     $('activeChips').innerHTML = chips.join('');
     $('activeChips').querySelectorAll('[data-clear]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.getAttribute('data-clear');
         if (k === 'day') state.selectedDay = '';
+        if (k === 'bld') { $('filterBuilding').value = ''; state.selectedFloor = ''; }
+        if (k === 'fl') state.selectedFloor = '';
         if (k === 'cat') state.selectedCategory = '';
-        if (k === 'bld') $('filterBuilding').value = '';
+        if (k === 'ov') state.onlyOverlap = false;
         if (k === 'nostatus') state.onlyNoStatus = false;
         renderAll();
       });
@@ -760,7 +909,7 @@
     }).join('');
 
     $('masterTableBox').innerHTML =
-      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí &amp; trục</th><th>Nhà thầu</th><th style="text-align:right">Quân số</th><th>Trạng thái</th></tr></thead><tbody>' +
+      '<table class="master-table-compact"><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí &amp; trục</th><th>Nhà thầu</th><th style="text-align:right">Quân số</th><th>Trạng thái</th></tr></thead><tbody>' +
       bodyHtml + '</tbody></table>';
 
     $('masterTableBox').querySelectorAll('[data-row-id]').forEach(function (tr) {
@@ -835,16 +984,30 @@
   function renderLocationsTab(dates, scopeReports, overlaps) {
     var contractors = getUniqueContractors();
     var buildings = getUniqueBuildings();
+    var ovByKey = {};
+    overlaps.forEach(function (o) { ovByKey[o.key] = o; });
 
-    // Top overlap banner
+    // Top clickable overlap banner with axis-intersection distinction
     if (overlaps.length) {
       $('overlapBanner').innerHTML = '<div class="overlap-alert" style="margin-top:0">' +
-        '<strong>Cảnh báo phối hợp mặt bằng (' + overlaps.length + ' khu vực có từ 2 nhà thầu làm chung tầng/ngày)</strong>' +
-        overlaps.map(function (ov) {
+        '<strong>Cảnh báo phối hợp mặt bằng (' + overlaps.length + ' lượt cùng tầng/ngày) — bấm từng dòng để mở danh sách công việc</strong>' +
+        overlaps.map(function (ov, idx) {
           var detail = ov.entries.map(function (e) { return e.contractor + ' (' + (e.axes || '—') + ')'; }).join(' · ');
-          return '<div style="margin-top:4px">• <b>' + fmtDM(ov.date) + ' — ' + esc(ov.building) + ' · ' + esc(ov.floor) + '</b>: ' + esc(detail) + '</div>';
+          var badge = ov.severe
+            ? '<span class="b-overlap-pill severe">Giao trục ' + esc(ov.axisIntersections.join(', ')) + '</span>'
+            : '<span class="b-overlap-pill">Cùng tầng (khác vùng trục)</span>';
+          return '<button class="ov-click-row" data-ov-idx="' + idx + '">' +
+            '<span><b>' + fmtDM(ov.date) + ' — ' + esc(ov.building) + ' · ' + esc(ov.floor) + '</b>: ' + esc(detail) + '</span>' +
+            badge +
+          '</button>';
         }).join('') +
       '</div>';
+      $('overlapBanner').querySelectorAll('[data-ov-idx]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var ov = overlaps[Number(btn.getAttribute('data-ov-idx'))];
+          if (ov) drillToLocation(ov.date, ov.building, ov.floor);
+        });
+      });
     } else {
       $('overlapBanner').innerHTML = '';
     }
@@ -855,6 +1018,7 @@
     scopeReports.forEach(function (r) {
       (r.workItems || []).forEach(function (w) {
         (w.areas || []).forEach(function (a) {
+          if (state.onlyOverlap && !ovByKey[r.date + '|' + a.building + '|' + a.floor]) return;
           if (!bMap[a.building]) bMap[a.building] = { floors: {}, contractors: {}, count: 0 };
           var bm = bMap[a.building];
           bm.count += 1;
@@ -866,9 +1030,10 @@
       });
     });
 
-    $('buildingCards').innerHTML = buildings.map(function (b) {
+    $('buildingCards').innerHTML = buildings.filter(function (b) { return !state.onlyOverlap || (bMap[b] && bMap[b].count > 0); }).map(function (b) {
       var bm = bMap[b] || { floors: {}, contractors: {}, count: 0 };
       var bOverlaps = overlaps.filter(function (o) { return o.building === b; });
+      var hasSevere = bOverlaps.some(function (o) { return o.severe; });
       var floorNames = Object.keys(bm.floors);
       var cPills = Object.keys(bm.contractors).sort().map(function (c) {
         return '<span class="pill"><span class="c-dot-inline" style="background:' + contractorColor(c, contractors.indexOf(c)) + '"></span>' + esc(c) + '</span>';
@@ -876,9 +1041,13 @@
 
       var floorHtml = floorNames.length ? floorNames.map(function (fl) {
         var entries = bm.floors[fl].slice().sort(function (a, b2) { return b2.date.localeCompare(a.date); });
-        var hasFlOv = bOverlaps.some(function (o) { return o.floor === fl; });
+        var flOvs = bOverlaps.filter(function (o) { return o.floor === fl; });
+        var flSevere = flOvs.some(function (o) { return o.severe; });
+        var pill = flOvs.length
+          ? '<span class="b-overlap-pill' + (flSevere ? ' severe' : '') + '">' + (flSevere ? 'Giao trục' : 'Cùng tầng') + '</span>'
+          : '<span class="muted-small">' + entries.length + ' lượt</span>';
         return '<div class="floor-row">' +
-          '<div class="floor-top"><span class="floor-name">' + esc(fl) + '</span>' + (hasFlOv ? '<span class="b-overlap-pill">Trùng nhà thầu</span>' : '<span class="muted-small">' + entries.length + ' lượt</span>') + '</div>' +
+          '<div class="floor-top"><span class="floor-name">' + esc(fl) + '</span>' + pill + '</div>' +
           entries.slice(0, 4).map(function (e) {
             return '<div class="floor-entry"><span class="c-dot-inline" style="background:' + contractorColor(e.contractor, contractors.indexOf(e.contractor)) + '"></span><b>' + esc(e.contractor) + '</b> (' + fmtDM(e.date) + '): ' + esc(e.axes || e.text.slice(0, 48)) + '</div>';
           }).join('') +
@@ -887,7 +1056,7 @@
 
       return '<article class="b-card' + (bOverlaps.length ? ' has-overlap' : '') + '">' +
         '<div class="b-head"><h3 class="b-title">' + esc(b) + '</h3>' +
-        (bOverlaps.length ? '<span class="b-overlap-pill">' + bOverlaps.length + ' lượt trùng</span>' : '<span class="muted-small">' + bm.count + ' lượt</span>') + '</div>' +
+        (bOverlaps.length ? '<span class="b-overlap-pill' + (hasSevere ? ' severe' : '') + '">' + bOverlaps.length + ' lượt trùng</span>' : '<span class="muted-small">' + bm.count + ' lượt</span>') + '</div>' +
         '<div class="role-row">' + (cPills || '<span class="muted-small">—</span>') + '</div>' +
         floorHtml +
         '<button class="link-btn" data-drill-bld="' + esc(b) + '" style="margin-top:auto;text-align:left">Lọc "' + esc(b) + '" trên Tổng quan &rarr;</button>' +
@@ -895,23 +1064,19 @@
     }).join('');
 
     $('buildingCards').querySelectorAll('[data-drill-bld]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        $('filterBuilding').value = btn.getAttribute('data-drill-bld');
-        switchTab('overview');
-        renderAll();
-      });
+      btn.addEventListener('click', function () { drillToLocation('', btn.getAttribute('data-drill-bld'), ''); });
     });
 
-    // Location x Date matrix
+    // Location x Date matrix with sticky first column + clickable drill-down cells
     var repDates = [];
     scopeReports.forEach(function (r) { if (repDates.indexOf(r.date) === -1) repDates.push(r.date); });
     repDates.sort();
-    var zoneKeys = [], zMap = {};
+    var zoneKeys = [], zMap = {}, zMeta = {};
     scopeReports.forEach(function (r) {
       (r.workItems || []).forEach(function (w) {
         (w.areas || []).forEach(function (a) {
           var zk = a.building + ' · ' + a.floor;
-          if (!zMap[zk]) { zMap[zk] = {}; zoneKeys.push(zk); }
+          if (!zMap[zk]) { zMap[zk] = {}; zMeta[zk] = { building: a.building, floor: a.floor }; zoneKeys.push(zk); }
           if (!zMap[zk][r.date]) zMap[zk][r.date] = [];
           var label = r.contractor + (a.axes ? ' (' + a.axes + ')' : '');
           if (zMap[zk][r.date].every(function (x) { return x.label !== label; })) {
@@ -921,24 +1086,40 @@
       });
     });
     zoneKeys.sort();
+    if (state.onlyOverlap) {
+      zoneKeys = zoneKeys.filter(function (zk) {
+        return repDates.some(function (d) { return !!ovByKey[d + '|' + zMeta[zk].building + '|' + zMeta[zk].floor]; });
+      });
+    }
 
     $('locationMatrixBox').innerHTML = zoneKeys.length && repDates.length
-      ? '<div class="table-wrap"><table><thead><tr><th>Khu vực · Tầng</th>' +
+      ? '<div class="table-wrap"><table class="matrix-table"><thead><tr><th>Khu vực · Tầng</th>' +
         repDates.map(function (d) { return '<th>' + fmtDM(d) + '</th>'; }).join('') +
         '</tr></thead><tbody>' +
         zoneKeys.map(function (zk) {
+          var zm = zMeta[zk];
           return '<tr><td><strong>' + esc(zk) + '</strong></td>' + repDates.map(function (d) {
             var arr = zMap[zk][d] || [];
             if (!arr.length) return '<td class="muted-small">—</td>';
-            var uniqC = {};
-            arr.forEach(function (x) { uniqC[x.contractor] = true; });
-            var ovBadge = Object.keys(uniqC).length >= 2 ? '<div style="margin-bottom:4px"><span class="b-overlap-pill">Trùng tầng</span></div>' : '';
-            return '<td>' + ovBadge + arr.map(function (x) {
-              return '<div style="margin-bottom:3px;font-size:11.5px"><span class="c-dot-inline" style="background:' + contractorColor(x.contractor, contractors.indexOf(x.contractor)) + '"></span>' + esc(x.label) + '</div>';
-            }).join('') + '</td>';
+            var ov = ovByKey[d + '|' + zm.building + '|' + zm.floor];
+            var cellCls = ov ? (ov.severe ? 'has-severe' : 'has-ov') : '';
+            var ovBadge = ov
+              ? '<div style="margin-bottom:4px"><span class="b-overlap-pill' + (ov.severe ? ' severe' : '') + '">' + (ov.severe ? 'Giao trục ' + esc(ov.axisIntersections.join(', ')) : 'Cùng tầng') + '</span></div>'
+              : '';
+            return '<td><button class="matrix-cell-btn ' + cellCls + '" data-mcell="' + esc(d + '|' + zm.building + '|' + zm.floor) + '" title="Bấm để mở báo cáo chi tiết đúng ngày & tầng này">' +
+              ovBadge + arr.map(function (x) {
+                return '<div style="margin-bottom:2px;font-size:11.5px"><span class="c-dot-inline" style="background:' + contractorColor(x.contractor, contractors.indexOf(x.contractor)) + '"></span>' + esc(x.label) + '</div>';
+              }).join('') + '</button></td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>'
-      : '<div class="empty-state">Chưa có dữ liệu vị trí trong khoảng này.</div>';
+      : '<div class="empty-state">Chưa có dữ liệu vị trí khớp bộ lọc hiện tại.</div>';
+
+    $('locationMatrixBox').querySelectorAll('[data-mcell]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var p = btn.getAttribute('data-mcell').split('|');
+        drillToLocation(p[0], p[1], p[2]);
+      });
+    });
   }
 
   function renderFullDetails(scopeReports) {
@@ -1040,9 +1221,15 @@
 
   function renderAll() {
     renderHeader();
+    var ovBtn = $('btnOnlyOverlap');
+    if (ovBtn) {
+      ovBtn.classList.toggle('active', state.onlyOverlap);
+      ovBtn.setAttribute('aria-pressed', state.onlyOverlap ? 'true' : 'false');
+    }
     var dates = getPeriodDates();
     var scopeReports = getScopeReports(dates);
     var overlaps = detectOverlaps(scopeReports);
+    renderCmStrip(scopeReports, overlaps);
     renderKPIs(dates, scopeReports, overlaps);
     renderChart(dates, scopeReports);
     renderCategoryOrLocationSummary(scopeReports, overlaps);
@@ -1134,8 +1321,9 @@
     });
 
     $('filterContractor').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
-    $('filterBuilding').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
+    $('filterBuilding').addEventListener('change', function () { state.selectedFloor = ''; state.selectedRowId = ''; renderAll(); });
     $('filterSearch').addEventListener('input', function () { renderAll(); });
+    $('btnOnlyOverlap').addEventListener('click', function () { state.onlyOverlap = !state.onlyOverlap; state.selectedRowId = ''; renderAll(); });
 
     document.querySelectorAll('#chartStyleSeg .mini-seg-btn').forEach(function (b) {
       b.addEventListener('click', function () { state.chartStyle = b.getAttribute('data-cstyle'); renderAll(); });

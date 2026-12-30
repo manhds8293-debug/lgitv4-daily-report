@@ -242,14 +242,65 @@ button, input, select { font: inherit; }
 .ai-sync-label { display: block; font-size: 11px; opacity: 0.85; line-height: 1.2; }
 .ai-sync-time { display: block; font-size: 12.5px; font-weight: 800; line-height: 1.3; }
 
-/* Filter toolbar */
+/* Sticky filter toolbar */
 .toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: rgba(245, 247, 251, 0.94);
+  backdrop-filter: blur(8px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 8px;
+  padding: 10px 0 12px;
+  margin: -6px 0 12px;
+  border-bottom: 1px solid rgba(229, 234, 241, 0.8);
 }
+
+.overlap-toggle {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 0.14s ease;
+}
+.overlap-toggle:hover { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.overlap-toggle.active { background: #ffedd5; border-color: #ea580c; color: #9a3412; }
+
+/* 5-Second CM Exception Strip */
+.cm-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.cm-pill {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--primary);
+  border-radius: 11px;
+  padding: 10px 13px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+.cm-pill:hover { transform: translateY(-1px); border-color: var(--primary-mid); }
+.cm-pill.warn { border-left-color: #ea580c; background: #fffaf5; }
+.cm-pill.danger { border-left-color: #dc2626; background: #fef2f2; }
+.cm-pill.ok { border-left-color: #16a34a; background: #f4fdf7; }
+.cm-pill-k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin-bottom: 2px; }
+.cm-pill-v { font-size: 12.5px; font-weight: 800; color: var(--text); line-height: 1.35; }
+.cm-pill-s { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
 
 .segmented {
   display: inline-flex;
@@ -554,6 +605,70 @@ button.kpi-card:hover { border-color: var(--primary-mid); transform: translateY(
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+}
+.b-overlap-pill.severe {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ov-click-row {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-top: 6px;
+  cursor: pointer;
+  color: #7c2d12;
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  transition: 0.12s ease;
+}
+.ov-click-row:hover { background: #ffffff; border-color: #ea580c; }
+
+/* Sticky first col & clickable cells on Location x Date matrix */
+.matrix-table th:first-child,
+.matrix-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  z-index: 2;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.04);
+  min-width: 155px;
+}
+.matrix-table th:first-child { background: var(--surface-2); z-index: 3; }
+.matrix-cell-btn {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 6px 7px;
+  cursor: pointer;
+  transition: 0.12s ease;
+}
+.matrix-cell-btn:hover { background: var(--primary-soft); border-color: #bfdbfe; }
+.matrix-cell-btn.has-ov { background: #fff7ed; border-color: #fed7aa; }
+.matrix-cell-btn.has-severe { background: #fef2f2; border-color: #fecaca; }
+
+@media (max-width: 1120px) {
+  .cm-strip { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 780px) {
+  .toolbar { top: 49px; padding: 8px 0 10px; }
+  .master-table-compact th:nth-child(3),
+  .master-table-compact td:nth-child(3),
+  .master-table-compact th:nth-child(6),
+  .master-table-compact td:nth-child(6) { display: none; }
 }
 
 /* Category pill list (Right card in middle row) */
