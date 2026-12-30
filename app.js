@@ -2,33 +2,29 @@
   'use strict';
 
   var CATEGORIES = ['Ống & box', 'Tiếp địa', 'Lỗ mở phòng điện', 'Khác'];
-  var STATUS_META = {
-    'cho_ho_tro': { label: 'Chờ hỗ trợ', priority: 0, fill: 'red' },
-    'ai_chua_xac_dinh': { label: 'AI chưa xác định', priority: 1, fill: 'amber' },
-    'chua_cap_nhat': { label: 'AI chưa xác định', priority: 1, fill: 'amber' },
-    'dang_lam': { label: 'Đang làm', priority: 2, fill: '' },
-    'chua_bat_dau': { label: 'Chưa bắt đầu', priority: 3, fill: 'muted' },
-    'hoan_thanh': { label: 'Hoàn thành', priority: 4, fill: 'green' }
+  var STATUS_LABEL = {
+    'ai_chua_xac_dinh': 'Chưa có trạng thái',
+    'chua_cap_nhat': 'Chưa có trạng thái',
+    'cho_ho_tro': 'Chờ hỗ trợ',
+    'dang_lam': 'Đang làm',
+    'hoan_thanh': 'Hoàn thành',
+    'chua_bat_dau': 'Chưa bắt đầu'
   };
-
-  var CONTRACTOR_COLORS = {
-    'Shinbo': '#2585f6',
-    'DOOWON': '#10b981',
-    'Daemyoung': '#f59e0b'
-  };
-  var FALLBACK_COLORS = ['#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
 
   var state = {
     project: 'LGITV4-TT CHUNG (LG-CM-ZEIT-SUB)',
     expectedContractors: ['Shinbo', 'DOOWON', 'Daemyoung'],
     updatedAt: '',
-    updatedBy: 'AI Auto-Sync',
     reports: [],
     syncLog: [],
     mode: 'week', // day | week | month
     anchorDate: '2026-12-30',
     monthAnchor: '2026-12',
-    viewMode: 'cards',
+    selectedDay: '',       // click bar to drill down
+    selectedCategory: '',  // click category pill to drill down
+    onlyNoStatus: false,   // click red KPI to drill down
+    selectedRowId: '',     // selected workItem row in master-detail
+    showRawInInspector: false,
     activeTab: 'overview'
   };
 
@@ -49,16 +45,21 @@
   function getMonday(iso) { var d = parseIso(iso); var day = d.getDay(); d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day)); return toIso(d); }
   function fmtDM(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); }
   function fmtVN(iso) { return iso && iso.length === 10 ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '—'; }
-  function statusKey(s) { return s === 'chua_cap_nhat' || !s ? 'ai_chua_xac_dinh' : s; }
-  function statusLabel(s) { var m = STATUS_META[statusKey(s)]; return m ? m.label : s; }
-  function contractorColor(name, idx) { return CONTRACTOR_COLORS[name] || FALLBACK_COLORS[idx % FALLBACK_COLORS.length]; }
+  function statusKey(s) { return !s || s === 'chua_cap_nhat' ? 'ai_chua_xac_dinh' : s; }
+
+  function catBadgeClass(cat) {
+    if (cat === 'Ống & box') return 'badge-ong';
+    if (cat === 'Tiếp địa') return 'badge-td';
+    if (cat === 'Lỗ mở phòng điện') return 'badge-lm';
+    return 'badge-khac';
+  }
 
   function toast(msg) {
     var el = $('toast');
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
   }
 
   function normalizeData(payload) {
@@ -67,7 +68,6 @@
       ? payload.expectedContractors
       : ['Shinbo', 'DOOWON', 'Daemyoung'];
     state.updatedAt = payload.updatedAt || '';
-    state.updatedBy = payload.updatedBy || 'AI Auto-Sync';
     state.syncLog = Array.isArray(payload.syncLog) ? payload.syncLog : (Array.isArray(payload.history) ? payload.history : []);
     state.reports = (payload.reports || []).map(function (r) {
       var items = Array.isArray(r.workItems) && r.workItems.length
@@ -78,17 +78,13 @@
       r.workItems = items.map(function (w, i) {
         return {
           id: w.id || (r.id + '_' + i),
-          taskKey: w.taskKey || (r.contractor + '__' + (w.text || '').slice(0, 28)),
+          taskKey: w.taskKey || (r.contractor + '__' + i),
           taskTitle: w.taskTitle || w.text || '',
           text: w.text || '',
           category: w.category || 'Khác',
-          location: w.location || '',
+          location: w.location || (r.zones || []).join(' · '),
           status: statusKey(w.status),
-          quantity: w.quantity || '',
-          unit: w.unit || '',
-          owner: w.owner || r.contractor,
-          blocker: w.blocker || '',
-          dueDate: w.dueDate || ''
+          blocker: w.blocker || ''
         };
       });
       return r;
@@ -105,13 +101,12 @@
     try {
       var res = await fetch('data/reports.json?t=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      var json = await res.json();
-      normalizeData(json);
+      normalizeData(await res.json());
       renderAll();
       if (showFeedback) toast('Đã tải dữ liệu mới nhất');
     } catch (e) {
-      $('freshnessText').textContent = 'Không đọc được data/reports.json (' + e.message + ')';
-      $('freshnessPill').classList.add('stale');
+      $('aiSyncTime').textContent = 'Lỗi tải JSON';
+      $('btnRefresh').classList.add('stale');
     }
   }
 
@@ -138,21 +133,13 @@
     return mOut;
   }
 
-  function getPeriodReports(dates, applyDetailFilters) {
+  function getScopeReports(dates) {
     var dSet = {};
     dates.forEach(function (d) { dSet[d] = true; });
     var contractor = $('filterContractor').value;
-    var q = applyDetailFilters ? $('filterSearch').value.trim().toLowerCase() : '';
-    var stFilter = applyDetailFilters ? $('filterStatus').value : '';
-
     return state.reports.filter(function (r) {
       if (!dSet[r.date]) return false;
       if (contractor && r.contractor !== contractor) return false;
-      if (stFilter && !(r.workItems || []).some(function (w) { return w.status === stFilter; })) return false;
-      if (q) {
-        var hay = [r.contractor, r.date, (r.zones || []).join(' '), (r.workItems || []).map(function (w) { return w.taskTitle + ' ' + w.text + ' ' + w.category + ' ' + w.location + ' ' + w.blocker; }).join(' ')].join(' ').toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
       return true;
     }).sort(function (a, b) {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
@@ -160,83 +147,91 @@
     });
   }
 
+  function flattenWorkRows(reports, applyInteractiveFilters) {
+    var q = $('filterSearch').value.trim().toLowerCase();
+    var rows = [];
+    reports.forEach(function (r) {
+      if (applyInteractiveFilters && state.selectedDay && r.date !== state.selectedDay) return;
+      (r.workItems || []).forEach(function (w) {
+        if (applyInteractiveFilters && state.selectedCategory && w.category !== state.selectedCategory) return;
+        if (applyInteractiveFilters && state.onlyNoStatus && w.status !== 'ai_chua_xac_dinh') return;
+        if (q) {
+          var hay = [r.contractor, r.date, w.category, w.taskTitle, w.text, w.location, (r.zones || []).join(' ')].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return;
+        }
+        rows.push({
+          rowId: r.id + '__' + w.id,
+          report: r,
+          item: w
+        });
+      });
+    });
+
+    // Sort: latest date first, Chờ hỗ trợ first within same date, then contractor manpower desc
+    rows.sort(function (a, b) {
+      if (a.item.status === 'cho_ho_tro' && b.item.status !== 'cho_ho_tro') return -1;
+      if (b.item.status === 'cho_ho_tro' && a.item.status !== 'cho_ho_tro') return 1;
+      if (a.report.date !== b.report.date) return b.report.date.localeCompare(a.report.date);
+      return (b.report.manpower.total || 0) - (a.report.manpower.total || 0);
+    });
+    return rows;
+  }
+
   function groupDailyTotals(reports) {
     var byDate = {};
     reports.forEach(function (r) {
-      if (!byDate[r.date]) byDate[r.date] = { total: 0, byContractor: {} };
-      var t = Number((r.manpower && r.manpower.total) || 0);
-      byDate[r.date].total += t;
-      byDate[r.date].byContractor[r.contractor] = (byDate[r.date].byContractor[r.contractor] || 0) + t;
+      byDate[r.date] = (byDate[r.date] || 0) + Number((r.manpower && r.manpower.total) || 0);
     });
     return byDate;
   }
 
-  function groupLinkedTasks(reports) {
+  function countUniqueTaskKeys(reports) {
     var map = {};
     reports.forEach(function (r) {
       (r.workItems || []).forEach(function (w) {
-        var k = w.taskKey;
-        if (!map[k]) {
-          map[k] = {
-            taskKey: k,
+        if (!map[w.taskKey]) {
+          map[w.taskKey] = {
+            taskKey: w.taskKey,
             title: w.taskTitle || w.text,
             category: w.category,
             contractor: r.contractor,
-            status: w.status,
-            blocker: w.blocker || '',
             dates: [],
-            locations: [],
+            status: w.status,
             latestText: w.text,
-            latestDate: r.date,
-            mentions: 0
+            latestDate: r.date
           };
         }
-        var g = map[k];
-        g.mentions += 1;
+        var g = map[w.taskKey];
         if (g.dates.indexOf(r.date) === -1) g.dates.push(r.date);
-        if (w.location && g.locations.indexOf(w.location) === -1) g.locations.push(w.location);
         if (r.date >= g.latestDate) {
           g.latestDate = r.date;
           g.latestText = w.text;
           g.status = w.status;
-          if (w.blocker) g.blocker = w.blocker;
         }
       });
     });
-
     return Object.keys(map).map(function (k) {
       map[k].dates.sort();
       return map[k];
-    }).sort(function (a, b) {
-      var pa = (STATUS_META[a.status] || { priority: 9 }).priority;
-      var pb = (STATUS_META[b.status] || { priority: 9 }).priority;
-      if (pa !== pb) return pa - pb;
-      if (b.dates.length !== a.dates.length) return b.dates.length - a.dates.length;
-      return a.contractor.localeCompare(b.contractor);
     });
   }
 
   function renderHeader() {
-    var allDates = state.reports.map(function (r) { return r.date; }).sort();
-    var latestDate = allDates.length ? allDates[allDates.length - 1] : '';
-    var latestCount = state.reports.filter(function (r) { return r.date === latestDate; }).length;
-    var ts = state.updatedAt ? new Date(state.updatedAt).toLocaleString('vi-VN') : '—';
-
     $('projectName').textContent = state.project.split('(')[0].trim();
-    $('sidebarSync').textContent = ts;
 
-    var stale = false;
     if (state.updatedAt) {
-      var ageHours = (Date.now() - new Date(state.updatedAt).getTime()) / 3600000;
-      stale = ageHours > 24;
+      var d = new Date(state.updatedAt);
+      var hhmm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+      var ddmmyyyy = pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear();
+      $('aiSyncTime').textContent = hhmm + ' · ' + ddmmyyyy;
+      var ageH = (Date.now() - d.getTime()) / 3600000;
+      $('btnRefresh').classList.toggle('stale', ageH > 24);
     }
-    $('freshnessPill').classList.toggle('stale', stale);
-    $('freshnessText').textContent = 'AI cập nhật: ' + ts + (latestDate ? ' · Dữ liệu mới nhất ' + fmtDM(latestDate) + ' (' + latestCount + '/' + state.expectedContractors.length + ' nhà thầu)' : '');
 
     var sel = $('filterContractor');
     var prev = sel.value;
     var list = getUniqueContractors();
-    sel.innerHTML = '<option value="">Tất cả nhà thầu (' + list.length + ')</option>' +
+    sel.innerHTML = '<option value="">Tất cả nhà thầu</option>' +
       list.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
     sel.value = list.indexOf(prev) !== -1 ? prev : '';
 
@@ -248,418 +243,422 @@
 
     if (state.mode === 'day') {
       $('periodLabel').textContent = fmtVN(state.anchorDate);
-      $('modeHintText').textContent = 'Chế độ Ngày: xem quân số & đầu việc chi tiết trong ngày';
-      $('mainChartTitle').textContent = 'Quân số theo nhà thầu (' + fmtDM(state.anchorDate) + ')';
-      $('mainChartSub').textContent = 'Phân bổ theo từng nhà thầu báo cáo';
-      $('summaryTitle').textContent = 'Hạng mục công việc ngày ' + fmtDM(state.anchorDate);
+      $('chartTitle').textContent = 'Quân số theo nhà thầu (' + fmtDM(state.anchorDate) + ')';
+      $('chartSub').textContent = 'Bấm cột để lọc nhà thầu trong danh sách bên dưới';
     } else if (state.mode === 'week') {
       var ds = getPeriodDates();
       $('periodLabel').textContent = fmtDM(ds[0]) + ' – ' + fmtDM(ds[6]);
-      $('modeHintText').textContent = 'Chế độ Tuần: xem từng ngày · Chọn Tháng để gom theo tuần';
-      $('mainChartTitle').textContent = 'Biểu đồ nhân lực theo tuần';
-      $('mainChartSub').textContent = 'Tổng người theo từng ngày · chỉ tính ngày có báo cáo';
-      $('summaryTitle').textContent = 'Tóm tắt hạng mục công việc trong tuần';
+      $('chartTitle').textContent = 'Quân số theo ngày';
+      $('chartSub').textContent = 'Bấm cột để mở báo cáo theo ngày và nhà thầu';
     } else {
       var ym = state.monthAnchor.split('-');
       $('periodLabel').textContent = 'Tháng ' + ym[1] + '/' + ym[0];
-      $('modeHintText').textContent = 'Chế độ Tháng: gom theo tuần · hiển thị TB & đỉnh ngày có báo cáo';
-      $('mainChartTitle').textContent = 'Biểu đồ nhân lực theo tháng';
-      $('mainChartSub').textContent = 'TB và đỉnh quân số theo từng tuần trong tháng';
-      $('summaryTitle').textContent = 'Tóm tắt hạng mục công việc trong tháng';
+      $('chartTitle').textContent = 'Quân số trung bình theo tuần';
+      $('chartSub').textContent = 'Chỉ tính những ngày có báo cáo · không cộng dồn quân số ngày';
     }
-
-    var mym = state.monthAnchor.split('-');
-    $('monthLabel').textContent = 'Tháng ' + mym[1] + '/' + mym[0];
-    $('monthlyCard').style.display = state.mode === 'month' ? 'none' : 'block';
   }
 
-  function renderAlerts(dates, reports, linked) {
-    var alerts = [];
-    var blocked = linked.filter(function (t) { return t.status === 'cho_ho_tro'; });
-    if (blocked.length) {
-      alerts.push({
-        cls: 'danger',
-        title: 'Có ' + blocked.length + ' công việc đang Chờ hỗ trợ',
-        body: blocked.map(function (t) { return t.contractor + ' — ' + t.title + (t.blocker ? ' (' + t.blocker + ')' : ''); }).join(' · ')
-      });
-    }
-
-    // Missing contractor check on reported days (only when viewing all contractors)
-    if (!$('filterContractor').value) {
-      var byDateContractors = {};
-      reports.forEach(function (r) {
-        if (!byDateContractors[r.date]) byDateContractors[r.date] = {};
-        byDateContractors[r.date][r.contractor] = true;
-      });
-      var missingNotes = [];
-      Object.keys(byDateContractors).sort().forEach(function (d) {
-        var miss = state.expectedContractors.filter(function (c) { return !byDateContractors[d][c]; });
-        if (miss.length) missingNotes.push(fmtDM(d) + ' thiếu ' + miss.join(', '));
-      });
-      if (missingNotes.length) {
-        alerts.push({ cls: 'danger', title: 'Thiếu báo cáo nhà thầu', body: missingNotes.join(' · ') });
-      }
-    }
-
-    // Unknown progress status alert
-    var unknownTasks = linked.filter(function (t) { return t.status === 'ai_chua_xac_dinh'; });
-    if (unknownTasks.length) {
-      alerts.push({
-        cls: '',
-        title: unknownTasks.length + '/' + linked.length + ' công việc duy nhất chưa có trạng thái tiến độ',
-        body: 'Tin nhắn Zalo hiện chỉ nêu đầu việc thực hiện trong ngày, chưa nêu % hay hoàn thành — AI giữ nhãn "AI chưa xác định" để tránh tự suy đoán.'
-      });
-    }
-
-    // Manpower mismatch check
-    var mismatches = [];
-    reports.forEach(function (r) {
-      var mp = r.manpower || {};
-      var sum = Number(mp.korean || 0) + Number(mp.manager || 0) + Number(mp.safety || 0) + Number(mp.worker || 0) + Number(mp.signal || 0) + Number(mp.other || 0);
-      if (sum !== Number(mp.total || 0)) {
-        mismatches.push(r.contractor + ' ' + fmtDM(r.date) + ' (Total ' + mp.total + ' ≠ cộng nhóm ' + sum + ')');
-      }
-    });
-    if (mismatches.length) {
-      alerts.push({ cls: '', title: 'Cần lưu ý lệch tổng quân số', body: mismatches.join(' · ') });
-    }
-
-    $('alertsStrip').innerHTML = alerts.map(function (a) {
-      return '<div class="alert-card ' + a.cls + '"><div><strong>' + esc(a.title) + ':</strong> ' + esc(a.body) + '</div></div>';
-    }).join('');
-  }
-
-  function renderKPIs(dates, reports, linked) {
-    var byDate = groupDailyTotals(reports);
+  function renderKPIs(dates, scopeReports) {
+    var byDate = groupDailyTotals(scopeReports);
     var repDates = Object.keys(byDate).sort();
-    var vals = repDates.map(function (d) { return byDate[d].total; });
-    var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : 0;
-    var peak = vals.length ? Math.max.apply(null, vals) : 0;
-    var mentions = reports.reduce(function (s, r) { return s + (r.workItems || []).length; }, 0);
+    var vals = repDates.map(function (d) { return byDate[d]; });
+    var avg = vals.length ? (Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10) : '—';
+    var peak = 0, peakDate = '';
+    repDates.forEach(function (d) {
+      if (byDate[d] >= peak) { peak = byDate[d]; peakDate = d; }
+    });
 
-    var cards;
-    if (state.mode === 'day') {
-      var dayTotal = vals.length ? vals[0] : '—';
-      var prevDate = addDays(state.anchorDate, -1);
-      var prevTotal = state.reports.filter(function (r) {
-        var c = $('filterContractor').value;
-        return r.date === prevDate && (!c || r.contractor === c);
-      }).reduce(function (s, r) { return s + Number(r.manpower.total || 0); }, 0);
-      var deltaTxt = vals.length && prevTotal ? ((vals[0] - prevTotal >= 0 ? '+' : '') + (vals[0] - prevTotal) + ' so với ' + fmtDM(prevDate)) : 'Ngày ' + fmtVN(state.anchorDate);
+    var allItems = [];
+    scopeReports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allItems.push(w); }); });
+    var noStatusCount = allItems.filter(function (w) { return w.status === 'ai_chua_xac_dinh'; }).length;
 
-      cards = [
-        { label: 'Tổng nhân lực ngày', value: dayTotal, unit: vals.length ? 'người' : 'chưa có BC', note: deltaTxt },
-        { label: 'Độ phủ nhà thầu', value: reports.length + '/' + ($('filterContractor').value ? 1 : state.expectedContractors.length), unit: 'nhà thầu', note: 'Báo cáo nhận từ Zalo' },
-        { label: 'Công việc duy nhất', value: linked.length, unit: 'hạng mục', note: mentions + ' lượt đầu việc trong ngày' },
-        { label: 'Chờ hỗ trợ / Chưa rõ', value: linked.filter(function (x) { return x.status === 'cho_ho_tro'; }).length + ' / ' + linked.filter(function (x) { return x.status === 'ai_chua_xac_dinh'; }).length, unit: 'việc', note: 'Chờ hỗ trợ · AI chưa xác định' }
-      ];
-    } else {
-      var pName = state.mode === 'week' ? 'tuần' : 'tháng';
-      cards = [
-        { label: 'Nhân lực TB/ngày có báo cáo', value: vals.length ? (Math.round(avg * 10) / 10) : '—', unit: 'người', note: 'Không cộng dồn ngày tránh trùng người' },
-        { label: 'Đỉnh nhân lực trong ' + pName, value: vals.length ? peak : '—', unit: 'người', note: vals.length ? 'Cao nhất các ngày có báo cáo' : 'Chưa có dữ liệu' },
-        { label: 'Độ phủ báo cáo', value: repDates.length, unit: '/ ' + dates.length + ' ngày', note: 'Phân biệt với ngày quân số = 0' },
-        { label: 'Công việc duy nhất', value: linked.length, unit: 'hạng mục', note: mentions + ' lượt đầu việc trong báo cáo ' + pName }
-      ];
+    var k1Label = state.mode === 'day' ? 'Nhà thầu báo cáo' : 'Ngày có báo cáo';
+    var k1Val = state.mode === 'day'
+      ? (scopeReports.length + ' / ' + ($('filterContractor').value ? 1 : state.expectedContractors.length))
+      : (repDates.length + ' / ' + dates.length);
+    var k1Sub = state.mode === 'day' ? 'bấm xem độ phủ' : 'bấm xem ngày thiếu';
+
+    var k2Label = state.mode === 'day' ? 'Tổng quân số ngày' : 'Quân số bình quân';
+    var k2Val = state.mode === 'day' ? (vals.length ? vals[0] : '—') : avg;
+
+    var k3Label = state.mode === 'month' ? 'Cao nhất trong tháng' : (state.mode === 'day' ? 'Nhà thầu đông nhất' : 'Cao nhất trong tuần');
+    var k3Val = vals.length ? peak : '—';
+    var k3Sub = peakDate ? (fmtDM(peakDate) + ' · bấm xem nguồn') : 'chưa có dữ liệu';
+    if (state.mode === 'day' && scopeReports.length) {
+      k3Val = scopeReports[0].manpower.total;
+      k3Sub = scopeReports[0].contractor + ' · bấm xem nguồn';
     }
 
-    $('kpiGrid').innerHTML = cards.map(function (c) {
-      return '<div class="kpi-card">' +
-        '<div class="kpi-label">' + esc(c.label) + '</div>' +
-        '<div class="kpi-value-row"><span class="kpi-value">' + esc(c.value) + '</span><span class="kpi-unit">' + esc(c.unit) + '</span></div>' +
-        '<div class="kpi-note">' + esc(c.note) + '</div></div>';
-    }).join('');
+    $('kpiGrid').innerHTML =
+      '<button class="kpi-card" id="kpiCoverage">' +
+        '<div class="kpi-label">' + esc(k1Label) + '</div>' +
+        '<div class="kpi-row"><span class="kpi-val">' + esc(k1Val) + '</span><span class="kpi-sub">' + esc(k1Sub) + '</span></div>' +
+      '</button>' +
+      '<div class="kpi-card">' +
+        '<div class="kpi-label">' + esc(k2Label) + '</div>' +
+        '<div class="kpi-row"><span class="kpi-val">' + esc(k2Val) + '</span><span class="kpi-sub">người</span></div>' +
+      '</div>' +
+      '<button class="kpi-card" id="kpiPeak" data-peak-date="' + esc(peakDate) + '">' +
+        '<div class="kpi-label">' + esc(k3Label) + '</div>' +
+        '<div class="kpi-row"><span class="kpi-val">' + esc(k3Val) + '</span><span class="kpi-sub">' + esc(k3Sub) + '</span></div>' +
+      '</button>' +
+      '<button class="kpi-card" id="kpiNoStatus">' +
+        '<div class="kpi-label">Đầu việc chưa có trạng thái</div>' +
+        '<div class="kpi-row"><span class="kpi-val ' + (noStatusCount > 0 ? 'warn' : '') + '">' + noStatusCount + ' / ' + allItems.length + '</span><span class="kpi-sub">bấm xem chi tiết</span></div>' +
+      '</button>';
+
+    $('kpiCoverage').addEventListener('click', function () { switchTab('status'); });
+    $('kpiPeak').addEventListener('click', function () {
+      if (!peakDate) return;
+      state.selectedDay = peakDate;
+      state.selectedCategory = '';
+      state.onlyNoStatus = false;
+      renderAll();
+      scrollToMaster();
+    });
+    $('kpiNoStatus').addEventListener('click', function () {
+      state.onlyNoStatus = !state.onlyNoStatus;
+      renderAll();
+      scrollToMaster();
+    });
   }
 
-  function renderMainChart(dates, reports) {
+  function renderChart(dates, scopeReports) {
     var box = $('mainChart');
-    var foot = $('mainChartFoot');
-    var seriesMode = $('chartSeriesMode').value;
-    var byDate = groupDailyTotals(reports);
-    var contractors = getUniqueContractors();
+    var byDate = groupDailyTotals(scopeReports);
+
+    var clearDayBtn = $('btnClearDayFilter');
+    if (state.selectedDay) {
+      clearDayBtn.style.display = 'inline-block';
+      clearDayBtn.textContent = 'Ngày ' + fmtDM(state.selectedDay) + ' ×';
+    } else {
+      clearDayBtn.style.display = 'none';
+    }
 
     if (state.mode === 'day') {
-      if (!reports.length) {
+      if (!scopeReports.length) {
         box.innerHTML = '<div class="empty-state">Chưa có báo cáo cho ngày ' + fmtVN(state.anchorDate) + '.</div>';
-        foot.textContent = '';
         return;
       }
-      var rows = reports.slice().sort(function (a, b) { return b.manpower.total - a.manpower.total; });
-      var maxD = Math.max.apply(null, rows.map(function (r) { return r.manpower.total; }).concat([10]));
-      var desc = rows.map(function (r) { return r.contractor + ': ' + r.manpower.total + ' người'; }).join(', ');
-      var hD = Math.max(185, rows.length * 46 + 26);
-      var svgD = '<title>Quân số theo nhà thầu ngày ' + fmtVN(state.anchorDate) + '</title><desc>' + esc(desc) + '</desc>' +
-        rows.map(function (r, i) {
-          var y = 14 + i * 46;
-          var bw = Math.max(6, Math.round((r.manpower.total / maxD) * 330));
-          return '<text x="114" y="' + (y + 20) + '" text-anchor="end" fill="#334155" font-size="13" font-weight="700">' + esc(r.contractor) + '</text>' +
-            '<rect x="126" y="' + (y + 5) + '" width="330" height="22" rx="6" fill="#f1f5f9"/>' +
-            '<rect x="126" y="' + (y + 5) + '" width="' + bw + '" height="22" rx="6" fill="' + contractorColor(r.contractor, i) + '"/>' +
-            '<text x="' + (126 + bw + 8) + '" y="' + (y + 21) + '" fill="#0f172a" font-size="13" font-weight="800">' + r.manpower.total + '</text>';
+      var maxD = Math.max.apply(null, scopeReports.map(function (r) { return r.manpower.total; }).concat([10]));
+      var descD = scopeReports.map(function (r) { return r.contractor + ': ' + r.manpower.total; }).join(', ');
+      var svgD = '<title>Quân số theo nhà thầu</title><desc>' + esc(descD) + '</desc>' +
+        scopeReports.map(function (r, i) {
+          var y = 12 + i * 44;
+          var bw = Math.max(8, Math.round((r.manpower.total / maxD) * 320));
+          return '<g class="chart-bar-btn" data-bar-contractor="' + esc(r.contractor) + '">' +
+            '<text x="106" y="' + (y + 19) + '" text-anchor="end" fill="#374151" font-size="12.5" font-weight="700">' + esc(r.contractor) + '</text>' +
+            '<rect x="116" y="' + (y + 4) + '" width="320" height="22" rx="6" fill="#f2f5f9"/>' +
+            '<rect x="116" y="' + (y + 4) + '" width="' + bw + '" height="22" rx="6" fill="' + (i === 0 ? '#1472f4' : '#7cb4fb') + '"/>' +
+            '<text x="' + (116 + bw + 8) + '" y="' + (y + 20) + '" fill="#111827" font-size="12.5" font-weight="800">' + r.manpower.total + '</text></g>';
         }).join('');
-      box.innerHTML = '<svg viewBox="0 0 540 ' + hD + '" width="100%" height="' + hD + '" role="img">' + svgD + '</svg>';
-      foot.textContent = desc;
+      box.innerHTML = '<svg viewBox="0 0 490 ' + (scopeReports.length * 44 + 22) + '" width="100%" height="175" role="img">' + svgD + '</svg>';
+      box.querySelectorAll('[data-bar-contractor]').forEach(function (g) {
+        g.addEventListener('click', function () {
+          var c = g.getAttribute('data-bar-contractor');
+          $('filterContractor').value = $('filterContractor').value === c ? '' : c;
+          renderAll();
+        });
+      });
       return;
     }
 
     if (state.mode === 'month') {
-      box.innerHTML = renderWeeksSvg(state.monthAnchor);
-      foot.textContent = 'Trung bình & đỉnh chỉ tính trên những ngày có báo cáo trong từng tuần.';
+      var y = Number(state.monthAnchor.slice(0, 4));
+      var m = Number(state.monthAnchor.slice(5, 7));
+      var dim = new Date(y, m, 0).getDate();
+      var prefix = y + '-' + pad2(m) + '-';
+      var weeks = [];
+      for (var wi = 0; wi < 5; wi++) {
+        var st = wi * 7 + 1;
+        if (st > dim) break;
+        var en = Math.min(dim, st + 6);
+        var vals = [];
+        for (var d = st; d <= en; d++) {
+          var iso = prefix + pad2(d);
+          if (byDate[iso] !== undefined) vals.push(byDate[iso]);
+        }
+        weeks.push({
+          label: 'Tuần ' + (wi + 1),
+          avg: vals.length ? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10 : 0,
+          peak: vals.length ? Math.max.apply(null, vals) : 0,
+          count: vals.length
+        });
+      }
+      var yMaxM = Math.ceil(Math.max.apply(null, weeks.map(function (wk) { return wk.avg; }).concat([80])) / 20) * 20;
+      var wM = 480, hM = 175, pL = 32, pR = 12, pT = 24, pB = 28;
+      var iwM = wM - pL - pR, ihM = hM - pT - pB;
+      var svgM = '<title>Quân số theo tuần trong tháng</title>';
+      for (var gm = 0; gm <= 2; gm++) {
+        var gvM = Math.round((yMaxM * gm) / 2);
+        var gyM = pT + ihM - (gvM / yMaxM) * ihM;
+        svgM += '<line x1="' + pL + '" y1="' + gyM + '" x2="' + (wM - pR) + '" y2="' + gyM + '" stroke="#edf1f7"/>';
+        svgM += '<text x="' + (pL - 6) + '" y="' + (gyM + 3) + '" text-anchor="end" fill="#9ca3af" font-size="10">' + gvM + '</text>';
+      }
+      var slotM = iwM / weeks.length, bwM = Math.min(48, slotM * 0.56);
+      weeks.forEach(function (wk, i) {
+        var cx = pL + (i + 0.5) * slotM;
+        if (!wk.count) {
+          svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + (pT + 6) + '" width="' + bwM + '" height="' + (ihM - 6) + '" rx="7" fill="none" stroke="#e2e8f0" stroke-dasharray="4 4"/>';
+        } else {
+          var bh = Math.max(10, (wk.avg / yMaxM) * ihM);
+          var ty = pT + ihM - bh;
+          svgM += '<rect x="' + (cx - bwM / 2) + '" y="' + ty + '" width="' + bwM + '" height="' + bh + '" rx="7" fill="#1472f4"/>';
+          svgM += '<text x="' + cx + '" y="' + (ty - 6) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + wk.avg + '</text>';
+        }
+        svgM += '<text x="' + cx + '" y="' + (hM - 8) + '" text-anchor="middle" fill="#6b7280" font-size="10.5">' + wk.label + '</text>';
+      });
+      box.innerHTML = '<svg viewBox="0 0 ' + wM + ' ' + hM + '" width="100%" height="175" role="img">' + svgM + '</svg>';
       return;
     }
 
-    var dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    var presentVals = dates.filter(function (d) { return byDate[d]; }).map(function (d) { return byDate[d].total; });
-    var maxVal = presentVals.length ? Math.max.apply(null, presentVals) : 85;
-    var yMax = Math.max(20, Math.ceil((maxVal + 5) / 10) * 10);
-    var yMin = presentVals.length && Math.min.apply(null, presentVals) > 50 ? Math.floor((Math.min.apply(null, presentVals) - 8) / 10) * 10 : 0;
+    // WEEK MODE: Clickable bars matching mockup
+    var presentVals = dates.filter(function (d) { return byDate[d] !== undefined; }).map(function (d) { return byDate[d]; });
+    var maxV = presentVals.length ? Math.max.apply(null, presentVals) : 84;
+    var minV = presentVals.length ? Math.min.apply(null, presentVals) : 70;
+    var yMax = Math.max(20, Math.ceil(maxV / 2) * 2);
+    var yMin = presentVals.length && minV >= 50 ? Math.max(0, Math.floor((minV - 6) / 5) * 5) : 0;
     if (yMax <= yMin) yMin = 0;
 
-    var w = 540, h = 230, padL = 38, padR = 16, padT = 26, padB = 34;
+    var w = 480, h = 178, padL = 32, padR = 10, padT = 26, padB = 28;
     var iw = w - padL - padR, ih = h - padT - padB;
-    var descW = dates.map(function (d, i) { return dayNames[i] + ' ' + fmtDM(d) + ': ' + (byDate[d] ? byDate[d].total + ' người' : 'chưa có báo cáo'); }).join('; ');
-    var svg = '<title>Biểu đồ nhân lực theo tuần</title><desc>' + esc(descW) + '</desc>';
+    var descW = dates.map(function (d) { return fmtDM(d) + ': ' + (byDate[d] !== undefined ? byDate[d] + ' người' : 'chưa có báo cáo'); }).join('; ');
+    var svg = '<title>Quân số theo ngày</title><desc>' + esc(descW) + '</desc>';
 
-    for (var g = 0; g <= 3; g++) {
-      var gv = Math.round(yMin + ((yMax - yMin) * g) / 3);
+    for (var g = 0; g <= 2; g++) {
+      var gv = Math.round(yMin + ((yMax - yMin) * g) / 2);
       var gy = padT + ih - ((gv - yMin) / (yMax - yMin)) * ih;
-      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (w - padR) + '" y2="' + gy + '" stroke="#e8eef5"/>';
-      svg += '<text x="' + (padL - 8) + '" y="' + (gy + 4) + '" text-anchor="end" fill="#94a3b8" font-size="10.5">' + gv + '</text>';
+      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (w - padR) + '" y2="' + gy + '" stroke="#edf1f7"/>';
+      svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3) + '" text-anchor="end" fill="#9ca3af" font-size="10">' + gv + '</text>';
     }
 
-    var slot = iw / 7, barW = Math.min(44, slot * 0.62);
+    var slot = iw / dates.length, barW = Math.min(44, slot * 0.62);
+    var latestPresent = dates.filter(function (d) { return byDate[d] !== undefined; }).slice(-1)[0];
+
     dates.forEach(function (d, i) {
       var cx = padL + (i + 0.5) * slot;
-      var label = dayNames[i] + ' · ' + d.slice(8, 10);
-      if (!byDate[d]) {
-        svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + 8) + '" width="' + barW + '" height="' + (ih - 8) + '" rx="8" fill="none" stroke="#dbe3ee" stroke-dasharray="4 4"/>';
+      if (byDate[d] === undefined) {
+        svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + 4) + '" width="' + barW + '" height="' + (ih - 4) + '" rx="7" fill="none" stroke="#e2e8f0" stroke-dasharray="4 4"/>';
       } else {
-        var total = byDate[d].total;
-        var bh = Math.max(8, ((total - yMin) / (yMax - yMin)) * ih);
+        var val = byDate[d];
+        var bh = Math.max(14, ((val - yMin) / (yMax - yMin)) * ih);
         var topY = padT + ih - bh;
-        if (seriesMode === 'stacked') {
-          var accY = padT + ih;
-          contractors.forEach(function (c, ci) {
-            var cv = byDate[d].byContractor[c] || 0;
-            if (!cv) return;
-            var ch = (cv / total) * bh;
-            accY -= ch;
-            svg += '<rect x="' + (cx - barW / 2) + '" y="' + accY + '" width="' + barW + '" height="' + ch + '" fill="' + contractorColor(c, ci) + '"/>';
-          });
-        } else {
-          var isLatest = d === state.anchorDate;
-          svg += '<rect x="' + (cx - barW / 2) + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="7" fill="' + (isLatest ? '#2585f6' : '#93c5fd') + '"/>';
-        }
-        svg += '<text x="' + cx + '" y="' + (topY - 7) + '" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="800">' + total + '</text>';
+        var isActive = state.selectedDay ? d === state.selectedDay : d === latestPresent;
+        var fill = isActive ? '#1472f4' : (i === 0 ? '#7cb4fb' : '#4a98f7');
+        svg += '<g class="chart-bar-btn" data-bar-date="' + d + '" tabindex="0" role="button" aria-label="Lọc ngày ' + fmtDM(d) + ': ' + val + ' người">' +
+          '<rect x="' + (cx - barW / 2) + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="7" fill="' + fill + '"/>' +
+          '<text x="' + cx + '" y="' + (topY - 7) + '" text-anchor="middle" fill="#111827" font-size="11" font-weight="800">' + val + '</text></g>';
       }
-      svg += '<text x="' + cx + '" y="' + (h - 10) + '" text-anchor="middle" fill="#64748b" font-size="10.5">' + label + '</text>';
+      svg += '<text x="' + cx + '" y="' + (h - 8) + '" text-anchor="middle" fill="' + (state.selectedDay === d ? '#1472f4' : '#6b7280') + '" font-size="10.5" font-weight="' + (state.selectedDay === d ? '800' : '500') + '">' + fmtDM(d) + '</text>';
     });
 
-    box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="230" role="img">' + svg + '</svg>';
-    var bits = dates.filter(function (d) { return byDate[d]; }).map(function (d) { return fmtDM(d) + ' = ' + byDate[d].total; });
-    foot.textContent = bits.length
-      ? 'Ngày có dữ liệu: ' + bits.join(' · ') + (seriesMode === 'stacked' ? ' · Tách màu: ' + contractors.join(', ') : ' · Ô nét đứt = chưa có báo cáo')
-      : 'Chưa có báo cáo trong tuần này.';
+    box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="178" role="img">' + svg + '</svg>';
+    box.querySelectorAll('[data-bar-date]').forEach(function (g) {
+      var toggle = function () {
+        var d = g.getAttribute('data-bar-date');
+        state.selectedDay = state.selectedDay === d ? '' : d;
+        renderAll();
+      };
+      g.addEventListener('click', toggle);
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    });
   }
 
-  function renderWeeksSvg(monthAnchor) {
-    var y = Number(monthAnchor.slice(0, 4));
-    var m = Number(monthAnchor.slice(5, 7));
-    var dim = new Date(y, m, 0).getDate();
-    var prefix = y + '-' + pad2(m) + '-';
-    var contractor = $('filterContractor').value;
-
-    var byDate = {};
-    state.reports.forEach(function (r) {
-      if (r.date.indexOf(prefix) !== 0) return;
-      if (contractor && r.contractor !== contractor) return;
-      byDate[r.date] = (byDate[r.date] || 0) + Number((r.manpower && r.manpower.total) || 0);
-    });
-
-    var weeks = [];
-    for (var wi = 0; wi < 5; wi++) {
-      var st = wi * 7 + 1;
-      if (st > dim) break;
-      var en = Math.min(dim, st + 6);
-      var vals = [];
-      for (var d = st; d <= en; d++) {
-        var iso = prefix + pad2(d);
-        if (byDate[iso] !== undefined) vals.push(byDate[iso]);
-      }
-      weeks.push({
-        label: 'Tuần ' + (wi + 1) + (vals.length ? ' · ' + vals.length + ' ngày' : ''),
-        avg: vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : 0,
-        peak: vals.length ? Math.max.apply(null, vals) : 0,
-        count: vals.length
-      });
-    }
-
-    var max = Math.max.apply(null, weeks.map(function (wk) { return wk.avg; }).concat([80]));
-    var yMax = Math.ceil(max / 25) * 25;
-    var w = 960, h = 215, padL = 44, padR = 20, padT = 28, padB = 34;
-    var iw = w - padL - padR, ih = h - padT - padB;
-    var descM = weeks.map(function (wk) { return wk.label + ': ' + (wk.count ? ('TB ' + (Math.round(wk.avg * 10) / 10) + ', đỉnh ' + wk.peak) : 'chưa có dữ liệu'); }).join('; ');
-    var svg = '<title>Biểu đồ nhân lực theo tháng ' + monthAnchor + '</title><desc>' + esc(descM) + '</desc>';
-
-    for (var g = 0; g <= 3; g++) {
-      var gv = Math.round((yMax * g) / 3);
-      var gy = padT + ih - (gv / yMax) * ih;
-      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (w - padR) + '" y2="' + gy + '" stroke="#e8eef5"/>';
-      svg += '<text x="' + (padL - 8) + '" y="' + (gy + 4) + '" text-anchor="end" fill="#94a3b8" font-size="11">' + gv + '</text>';
-    }
-
-    var slot = iw / weeks.length, barW = Math.min(82, slot * 0.5);
-    weeks.forEach(function (wk, i) {
-      var cx = padL + (i + 0.5) * slot;
-      if (!wk.count) {
-        svg += '<line x1="' + (cx - barW / 2) + '" y1="' + (padT + ih) + '" x2="' + (cx + barW / 2) + '" y2="' + (padT + ih) + '" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>';
-      } else {
-        var bh = Math.max(8, (wk.avg / yMax) * ih);
-        var topY = padT + ih - bh;
-        svg += '<rect x="' + (cx - barW / 2) + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="8" fill="#3b9eff"/>';
-        svg += '<text x="' + cx + '" y="' + (topY - 8) + '" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="800">' + (Math.round(wk.avg * 10) / 10) + ' TB (đỉnh ' + wk.peak + ')</text>';
-      }
-      svg += '<text x="' + cx + '" y="' + (h - 10) + '" text-anchor="middle" fill="#64748b" font-size="11.5">' + esc(wk.label) + '</text>';
-    });
-
-    return '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="215" role="img">' + svg + '</svg>';
-  }
-
-  function renderWorkSummary(reports, linked) {
-    var box = $('workSummaryBox');
-    var mode = $('summaryMode').value;
-    var allMentions = [];
-    reports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allMentions.push(w); }); });
-
-    if (!allMentions.length) {
-      box.innerHTML = '<div class="empty-state" style="padding:22px">Chưa có đầu việc trong khoảng thời gian này.</div>';
-      return;
-    }
-
-    var rows = [];
-    if (mode === 'status') {
-      var stKeys = ['cho_ho_tro', 'ai_chua_xac_dinh', 'dang_lam', 'chua_bat_dau', 'hoan_thanh'];
-      var stCounts = {};
-      linked.forEach(function (t) { stCounts[t.status] = (stCounts[t.status] || 0) + 1; });
-      stKeys.forEach(function (k) {
-        if (stCounts[k]) rows.push({ name: statusLabel(k), val: stCounts[k], unit: 'việc', fill: (STATUS_META[k] || {}).fill || '' });
-      });
-    } else if (mode === 'mentions') {
-      var mCounts = {};
-      allMentions.forEach(function (w) { mCounts[w.category] = (mCounts[w.category] || 0) + 1; });
-      CATEGORIES.forEach(function (c) {
-        if (mCounts[c]) rows.push({ name: c, val: mCounts[c], unit: 'lượt', fill: '' });
-      });
+  function renderCategorySummary(scopeReports) {
+    var box = $('categorySummary');
+    var clearCatBtn = $('btnClearCatFilter');
+    if (state.selectedCategory) {
+      clearCatBtn.style.display = 'inline-block';
+      clearCatBtn.textContent = state.selectedCategory + ' ×';
     } else {
-      var uCounts = {};
-      linked.forEach(function (t) { uCounts[t.category] = (uCounts[t.category] || 0) + 1; });
-      CATEGORIES.forEach(function (c) {
-        if (uCounts[c]) rows.push({ name: c, val: uCounts[c], unit: 'việc', fill: '' });
-      });
+      clearCatBtn.style.display = 'none';
     }
 
-    var max = Math.max.apply(null, rows.map(function (r) { return r.val; }).concat([1]));
-    var html = rows.map(function (r) {
-      var pct = Math.round((r.val / max) * 100);
-      return '<div class="sum-row">' +
-        '<div class="sum-name">' + esc(r.name) + '</div>' +
-        '<div class="sum-track"><div class="sum-fill ' + r.fill + '" style="width:' + pct + '%"></div></div>' +
-        '<div class="sum-count"><strong>' + r.val + '</strong>' + r.unit + '</div></div>';
-    }).join('');
+    var allItems = [];
+    scopeReports.forEach(function (r) { (r.workItems || []).forEach(function (w) { allItems.push(w); }); });
+    var counts = {};
+    allItems.forEach(function (w) { counts[w.category] = (counts[w.category] || 0) + 1; });
 
-    var footNote = '<div class="notice-amber"><strong>Phân biệt lượt báo cáo &amp; công việc duy nhất</strong>Đang hiển thị <strong>' + linked.length + ' công việc duy nhất</strong> được AI liên kết từ <strong>' + allMentions.length + ' lượt đầu việc</strong> xuất hiện trong các báo cáo Zalo.</div>';
-    box.innerHTML = html + footNote;
-  }
+    var uniqueTasks = countUniqueTaskKeys(scopeReports);
+    var rows = CATEGORIES.filter(function (c) { return counts[c] > 0; });
 
-  function renderLinkedTasks(linked) {
-    var box = $('linkedTasksTable');
-    if (!linked.length) {
-      box.innerHTML = '<div class="empty-state">Chưa có đầu việc liên kết trong khoảng thời gian này.</div>';
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty-state">Chưa có đầu việc trong khoảng thời gian này.</div>';
       return;
     }
-    var rows = linked.map(function (t) {
-      var span = t.dates.length > 1 ? (fmtDM(t.dates[0]) + ' → ' + fmtDM(t.dates[t.dates.length - 1])) : fmtDM(t.dates[0]);
-      return '<tr>' +
-        '<td><span class="badge badge-cat">' + esc(t.category) + '</span></td>' +
-        '<td><strong>' + esc(t.contractor) + '</strong></td>' +
-        '<td><strong>' + esc(t.title) + '</strong><div class="page-sub">' + esc(t.latestText) + '</div>' +
-          (t.blocker ? '<div style="color:var(--red);font-size:11.5px;margin-top:2px">Vướng mắc: ' + esc(t.blocker) + '</div>' : '') + '</td>' +
-        '<td><span class="badge badge-days">' + t.dates.length + ' ngày</span><div class="page-sub">' + esc(span) + '</div></td>' +
-        '<td><span class="badge badge-' + esc(t.status) + '">' + esc(statusLabel(t.status)) + '</span></td>' +
+
+    box.innerHTML = '<div class="cat-list">' + rows.map(function (c) {
+      var active = state.selectedCategory === c;
+      return '<button class="cat-row' + (active ? ' active' : '') + '" data-cat="' + esc(c) + '">' +
+        '<span>' + esc(c) + '</span>' +
+        '<span class="cat-right"><span>' + counts[c] + ' lượt</span><span class="cat-chevron">&rsaquo;</span></span>' +
+        '</button>';
+    }).join('') + '</div>' +
+    '<div class="cat-footnote">' + allItems.length + ' lượt trong báo cáo · ' + uniqueTasks.length + ' công việc duy nhất (chưa đồng nghĩa ' + allItems.length + ' công việc duy nhất)</div>';
+
+    box.querySelectorAll('[data-cat]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var c = btn.getAttribute('data-cat');
+        state.selectedCategory = state.selectedCategory === c ? '' : c;
+        renderAll();
+      });
+    });
+  }
+
+  function renderMasterDetail(scopeReports) {
+    var rows = flattenWorkRows(scopeReports, true);
+    var chips = [];
+    if (state.selectedDay) chips.push('<button class="chip-clear" data-clear="day">Ngày ' + fmtDM(state.selectedDay) + ' ×</button>');
+    if (state.selectedCategory) chips.push('<button class="chip-clear" data-clear="cat">' + esc(state.selectedCategory) + ' ×</button>');
+    if (state.onlyNoStatus) chips.push('<button class="chip-clear" data-clear="nostatus">Chưa có trạng thái ×</button>');
+    $('activeChips').innerHTML = chips.join('');
+    $('activeChips').querySelectorAll('[data-clear]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-clear');
+        if (k === 'day') state.selectedDay = '';
+        if (k === 'cat') state.selectedCategory = '';
+        if (k === 'nostatus') state.onlyNoStatus = false;
+        renderAll();
+      });
+    });
+
+    if (!rows.length) {
+      $('masterTableBox').innerHTML = '<div class="empty-state">Không có dòng công việc nào khớp bộ lọc hiện tại.</div>';
+      $('masterCountLabel').textContent = '0 dòng';
+      $('inspectorBody').innerHTML = '<div class="empty-state">Chọn một dòng bên trái để xem chi tiết.</div>';
+      return;
+    }
+
+    // Keep selection valid
+    var selRow = rows.find(function (r) { return r.rowId === state.selectedRowId; }) || rows[0];
+    state.selectedRowId = selRow.rowId;
+
+    var previewLimit = 8;
+    var shown = rows.slice(0, previewLimit);
+    $('masterCountLabel').textContent = 'Hiển thị ' + shown.length + ' / ' + rows.length + ' lượt công việc';
+
+    var bodyHtml = shown.map(function (row) {
+      var r = row.report, w = row.item;
+      var selected = row.rowId === state.selectedRowId;
+      var titleParts = splitShortTitle(w.text);
+      return '<tr class="master-row' + (selected ? ' selected' : '') + '" data-row-id="' + esc(row.rowId) + '" tabindex="0">' +
+        '<td><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span></td>' +
+        '<td><div class="proc-title">' + esc(titleParts.head) + '</div>' + (titleParts.tail ? '<div class="proc-sub">' + esc(titleParts.tail) + '</div>' : '') + '</td>' +
+        '<td class="loc-cell">' + esc(w.location || '—') + '</td>' +
+        '<td><strong>' + esc(r.contractor) + '</strong><div class="proc-sub">' + fmtDM(r.date) + '</div></td>' +
+        '<td><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></td>' +
         '</tr>';
     }).join('');
 
-    box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Hạng mục</th><th>Nhà thầu</th><th>Công việc &amp; cập nhật gần nhất</th><th>Tiếp diễn</th><th>Trạng thái AI</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    $('masterTableBox').innerHTML =
+      '<table><thead><tr><th>Hạng mục</th><th>Process / Công việc</th><th>Vị trí</th><th>Nhà thầu</th><th>AI Status</th></tr></thead><tbody>' +
+      bodyHtml + '</tbody></table>';
+
+    $('masterTableBox').querySelectorAll('[data-row-id]').forEach(function (tr) {
+      var pick = function () {
+        state.selectedRowId = tr.getAttribute('data-row-id');
+        state.showRawInInspector = false;
+        renderMasterDetail(scopeReports);
+      };
+      tr.addEventListener('click', pick);
+      tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    });
+
+    renderInspector(selRow, scopeReports);
   }
 
-  function renderDetailReports(reports) {
-    var box = $('reportsContainer');
-    if (!reports.length) {
-      box.innerHTML = '<div class="empty-state">Không có báo cáo phù hợp bộ lọc hiện tại.</div>';
+  function splitShortTitle(text) {
+    var s = String(text || '').trim();
+    if (s.length <= 42) return { head: s, tail: '' };
+    var idx = s.indexOf(' ', 28);
+    if (idx === -1 || idx > 52) idx = 36;
+    return { head: s.slice(0, idx), tail: s.slice(idx).trim() };
+  }
+
+  function renderInspector(row, scopeReports) {
+    var r = row.report, w = row.item, mp = r.manpower || {};
+    var sameTaskDates = [];
+    scopeReports.forEach(function (rep) {
+      (rep.workItems || []).forEach(function (wi) {
+        if (wi.taskKey === w.taskKey && sameTaskDates.indexOf(rep.date) === -1) sameTaskDates.push(rep.date);
+      });
+    });
+    sameTaskDates.sort();
+    var continuity = sameTaskDates.length > 1
+      ? ('Tiếp diễn ' + sameTaskDates.length + ' ngày (' + fmtDM(sameTaskDates[0]) + ' → ' + fmtDM(sameTaskDates[sameTaskDates.length - 1]) + ')')
+      : ('Ghi nhận ngày ' + fmtDM(r.date));
+
+    var statusNotice = w.status === 'ai_chua_xac_dinh'
+      ? '<div class="insp-notice"><span class="insp-notice-dot"></span><div><strong>Trạng thái chưa có trong nguồn</strong>Hiển thị để giám sát; không cho sửa trên web.</div></div>'
+      : '<div class="insp-block"><div class="insp-k">Trạng thái AI</div><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>';
+
+    $('inspectorBody').innerHTML =
+      '<div class="insp-meta-box">' +
+        '<div class="insp-k">Nhà thầu · Ngày · Giờ</div>' +
+        '<div class="insp-meta-val">' + esc(r.contractor) + ' · ' + fmtVN(r.date) + (r.reportedAt ? ' · ' + esc(r.reportedAt) : '') + '</div>' +
+        '<div class="insp-meta-sub">Tổng quân số ngày: <strong>' + (mp.total || 0) + ' người</strong>' + (r.krNote ? ' · ' + esc(r.krNote) : '') + '</div>' +
+      '</div>' +
+      '<div class="insp-block"><div class="insp-k">Hạng mục</div><div class="insp-val"><strong>' + esc(w.category) + '</strong> · <span class="muted-small">' + esc(continuity) + '</span></div></div>' +
+      '<div class="insp-block"><div class="insp-k">Process / Công việc theo nguồn</div><div class="insp-val">' + esc(w.text) + '</div></div>' +
+      '<div class="insp-block"><div class="insp-k">Vị trí</div><div class="insp-val">' + esc(w.location || (r.zones || []).join(' · ') || '—') + '</div></div>' +
+      statusNotice +
+      '<button class="zalo-source-btn" id="btnToggleInspRaw"><span>' + (state.showRawInInspector ? 'Ẩn tin gốc Zalo' : 'Xem tin gốc Zalo') + '</span><span>&rsaquo;</span></button>' +
+      (state.showRawInInspector ? '<div class="raw-box">' + esc(r.raw || '') + '</div>' : '');
+
+    $('btnToggleInspRaw').addEventListener('click', function () {
+      state.showRawInInspector = !state.showRawInInspector;
+      renderInspector(row, scopeReports);
+    });
+  }
+
+  function renderFullDetails(scopeReports) {
+    var box = $('fullDetailsContainer');
+    var q = $('filterSearch').value.trim().toLowerCase();
+    var items = scopeReports.filter(function (r) {
+      if (!q) return true;
+      var hay = [r.contractor, r.date, (r.zones || []).join(' '), (r.workItems || []).map(function (w) { return w.text + ' ' + w.category + ' ' + w.location; }).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-state">Không có báo cáo trong khoảng thời gian này.</div>';
       return;
     }
 
-    if (state.viewMode === 'table') {
-      var rows = reports.map(function (r) {
-        var mp = r.manpower || {};
-        var wiHtml = (r.workItems || []).map(function (w) {
-          return '<div style="margin-bottom:4px"><span class="badge badge-cat">' + esc(w.category) + '</span> <span class="badge badge-' + esc(w.status) + '">' + esc(statusLabel(w.status)) + '</span> ' + esc(w.text) + '</div>';
-        }).join('');
-        return '<tr>' +
-          '<td>' + fmtVN(r.date) + '</td>' +
-          '<td><strong>' + esc(r.contractor) + '</strong>' + (r.reportedAt ? '<div class="page-sub">' + esc(r.reportedAt) + '</div>' : '') + '</td>' +
-          '<td class="num"><strong>' + (mp.total || 0) + '</strong></td>' +
-          '<td class="num">' + (mp.korean || 0) + '</td>' +
-          '<td class="num">' + (mp.manager || 0) + '</td>' +
-          '<td class="num">' + (mp.safety || 0) + '</td>' +
-          '<td class="num">' + (mp.worker || 0) + '</td>' +
-          '<td class="num">' + (mp.signal || 0) + '</td>' +
-          '<td>' + wiHtml + '</td>' +
-          '</tr>';
+    box.innerHTML = '<div class="contractor-grid">' + items.map(function (r) {
+      var mp = r.manpower || {};
+      var pills = [
+        mp.manager ? '<span class="pill">Manager<strong>' + mp.manager + '</strong></span>' : '',
+        mp.worker ? '<span class="pill">Worker<strong>' + mp.worker + '</strong></span>' : '',
+        mp.safety ? '<span class="pill">Safety<strong>' + mp.safety + '</strong></span>' : '',
+        mp.signal ? '<span class="pill">Signal<strong>' + mp.signal + '</strong></span>' : '',
+        mp.korean ? '<span class="pill pill-kr">KR<strong>' + mp.korean + '</strong></span>' : ''
+      ].filter(Boolean).join('');
+
+      var wi = (r.workItems || []).map(function (w) {
+        return '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:#fafcff">' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><span class="badge ' + catBadgeClass(w.category) + '">' + esc(w.category) + '</span><span class="badge badge-' + esc(w.status) + '">' + esc(STATUS_LABEL[w.status] || w.status) + '</span></div>' +
+          '<div style="font-size:12.5px">' + esc(w.text) + '</div>' +
+          (w.location ? '<div class="muted-small" style="margin-top:2px">' + esc(w.location) + '</div>' : '') +
+        '</div>';
       }).join('');
-      box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Nhà thầu</th><th class="num">Tổng</th><th class="num">KR*</th><th class="num">QL</th><th class="num">AT</th><th class="num">CN</th><th class="num">SG</th><th>Hạng mục &amp; trạng thái AI</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
-    } else {
-      box.innerHTML = '<div class="contractor-grid">' + reports.map(function (r) {
-        var mp = r.manpower || {};
-        var rolePills = [
-          mp.manager ? '<span class="pill">Manager<strong>' + mp.manager + '</strong></span>' : '',
-          mp.worker ? '<span class="pill">Worker<strong>' + mp.worker + '</strong></span>' : '',
-          mp.safety ? '<span class="pill">Safety<strong>' + mp.safety + '</strong></span>' : '',
-          mp.signal ? '<span class="pill">Signal<strong>' + mp.signal + '</strong></span>' : '',
-          mp.korean ? '<span class="pill pill-kr">Hàn Quốc (KR)<strong>' + mp.korean + '</strong></span>' : ''
-        ].filter(Boolean).join('');
 
-        var wiHtml = (r.workItems || []).map(function (w) {
-          var meta = [];
-          if (w.location) meta.push('Vị trí: ' + w.location);
-          if (w.quantity) meta.push('KL: ' + w.quantity + (w.unit ? ' ' + w.unit : ''));
-          if (w.blocker) meta.push('Vướng mắc: ' + w.blocker);
-          return '<div class="wi-item">' +
-            '<div class="wi-top"><span class="badge badge-cat">' + esc(w.category) + '</span><span class="badge badge-' + esc(w.status) + '">' + esc(statusLabel(w.status)) + '</span></div>' +
-            '<div class="wi-text">' + esc(w.text) + '</div>' +
-            (meta.length ? '<div class="wi-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
-            '</div>';
-        }).join('');
+      return '<article class="r-card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">' +
+          '<div><strong style="font-size:15.5px">' + esc(r.contractor) + '</strong><div class="muted-small">' + fmtVN(r.date) + (r.reportedAt ? ' · ' + esc(r.reportedAt) : '') + '</div></div>' +
+          '<span class="badge badge-ong" style="font-size:12.5px">' + (mp.total || 0) + ' người</span>' +
+        '</div>' +
+        '<div class="role-row">' + pills + '</div>' +
+        (r.krNote ? '<div class="muted-small">' + esc(r.krNote) + '</div>' : '') +
+        wi +
+        '<button class="btn btn-sm" data-full-raw="' + esc(r.id) + '" style="align-self:flex-start">Xem tin gốc Zalo</button>' +
+        '<div class="raw-box" id="fraw-' + esc(r.id) + '" style="display:none;margin-top:0">' + esc(r.raw || '') + '</div>' +
+      '</article>';
+    }).join('') + '</div>';
 
-        return '<article class="r-card">' +
-          '<div class="r-head"><div><h3 class="r-name">' + esc(r.contractor) + '</h3>' +
-          '<div class="r-meta">' + fmtVN(r.date) + (r.reportedAt ? ' · ' + esc(r.reportedAt) : '') + ' · ' + esc(r.source || 'Zalo') + '</div></div>' +
-          '<span class="total-pill">' + (mp.total || 0) + ' người</span></div>' +
-          '<div class="role-row">' + rolePills + '</div>' +
-          (r.krNote ? '<div class="kr-note">' + esc(r.krNote) + '</div>' : '') +
-          wiHtml +
-          '<div class="r-foot">' +
-            '<button class="btn btn-sm" data-raw="' + esc(r.id) + '">Xem tin gốc Zalo</button>' +
-            '<span class="page-sub">Chỉ đọc</span>' +
-          '</div>' +
-          '<div class="raw-box" id="raw-' + esc(r.id) + '" style="display:none">' + esc(r.raw || '') + '</div>' +
-          '</article>';
-      }).join('') + '</div>';
-    }
-
-    box.querySelectorAll('[data-raw]').forEach(function (btn) {
+    box.querySelectorAll('[data-full-raw]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var el = $('raw-' + btn.getAttribute('data-raw'));
+        var el = $('fraw-' + btn.getAttribute('data-full-raw'));
         if (!el) return;
         var open = el.style.display !== 'none';
         el.style.display = open ? 'none' : 'block';
@@ -669,90 +668,58 @@
   }
 
   function renderStatusTab() {
-    var dates = [];
-    var dMap = {};
+    var dMap = {}, dates = [];
     state.reports.forEach(function (r) {
       if (!dMap[r.date]) { dMap[r.date] = {}; dates.push(r.date); }
       dMap[r.date][r.contractor] = r;
     });
     dates.sort().reverse();
+    var cList = state.expectedContractors;
 
-    var contractors = state.expectedContractors;
-    var rows = dates.map(function (d) {
-      var cells = contractors.map(function (c) {
-        var r = dMap[d][c];
-        return r
-          ? '<td><span class="badge badge-hoan_thanh">✓ ' + r.manpower.total + ' người</span> <span class="page-sub">' + esc(r.reportedAt || '') + '</span></td>'
-          : '<td><span class="badge badge-cho_ho_tro">Thiếu BC</span></td>';
-      }).join('');
-      var daySum = contractors.reduce(function (s, c) { return s + (dMap[d][c] ? Number(dMap[d][c].manpower.total || 0) : 0); }, 0);
-      return '<tr><td><strong>' + fmtVN(d) + '</strong></td>' + cells + '<td class="num"><strong>' + daySum + '</strong></td></tr>';
+    $('coverageMatrix').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Ngày</th>' +
+      cList.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') +
+      '<th>Tổng</th></tr></thead><tbody>' +
+      dates.map(function (d) {
+        var sum = 0;
+        var tds = cList.map(function (c) {
+          var r = dMap[d][c];
+          if (r) { sum += Number(r.manpower.total || 0); return '<td><span class="badge badge-hoan_thanh">' + r.manpower.total + ' người</span> <span class="muted-small">' + esc(r.reportedAt || '') + '</span></td>'; }
+          return '<td><span class="badge badge-cho_ho_tro">Thiếu BC</span></td>';
+        }).join('');
+        return '<tr><td><strong>' + fmtVN(d) + '</strong></td>' + tds + '<td><strong>' + sum + '</strong></td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    var unique = countUniqueTaskKeys(state.reports);
+    $('uniqueTasksBox').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Hạng mục</th><th>Nhà thầu</th><th>Công việc duy nhất</th><th>Số ngày</th></tr></thead><tbody>' +
+      unique.map(function (u) {
+        return '<tr><td><span class="badge ' + catBadgeClass(u.category) + '">' + esc(u.category) + '</span></td>' +
+          '<td><strong>' + esc(u.contractor) + '</strong></td>' +
+          '<td>' + esc(u.title) + '</td>' +
+          '<td><strong>' + u.dates.length + '</strong> ngày</td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    $('syncLogList').innerHTML = state.syncLog.map(function (l) {
+      return '<div class="log-row"><div class="log-time">' + esc(new Date(l.at).toLocaleString('vi-VN')) + '</div>' +
+        '<span class="badge badge-hoan_thanh">' + esc(l.status || 'OK') + '</span>' +
+        '<div>' + esc(l.summary) + '</div></div>';
     }).join('');
-
-    $('coverageMatrix').innerHTML = dates.length
-      ? '<div class="table-wrap"><table><thead><tr><th>Ngày</th>' + contractors.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '<th class="num">Tổng ngày</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-      : '<div class="empty-state">Chưa có dữ liệu.</div>';
-
-    $('syncLogList').innerHTML = state.syncLog.length
-      ? state.syncLog.map(function (l) {
-          return '<div class="log-row">' +
-            '<div class="log-time">' + esc(new Date(l.at).toLocaleString('vi-VN')) + '</div>' +
-            '<span class="log-tag">' + esc(l.status || l.action || 'SYNC') + '</span>' +
-            (l.coverage ? '<span class="badge badge-days">' + esc(l.coverage) + '</span>' : '') +
-            '<div>' + esc(l.summary) + '</div></div>';
-        }).join('')
-      : '<div class="empty-state">Chưa có nhật ký đồng bộ.</div>';
   }
 
   function renderAll() {
     renderHeader();
     var dates = getPeriodDates();
-    var scopeReports = getPeriodReports(dates, false);
-    var detailReports = getPeriodReports(dates, true);
-    var linked = groupLinkedTasks(scopeReports);
-
-    renderAlerts(dates, scopeReports, linked);
-    renderKPIs(dates, scopeReports, linked);
-    renderMainChart(dates, scopeReports);
-    renderWorkSummary(scopeReports, linked);
-    $('monthChart').innerHTML = renderWeeksSvg(state.monthAnchor);
-    renderLinkedTasks(linked);
-    renderDetailReports(detailReports);
+    var scopeReports = getScopeReports(dates);
+    renderKPIs(dates, scopeReports);
+    renderChart(dates, scopeReports);
+    renderCategorySummary(scopeReports);
+    renderMasterDetail(scopeReports);
+    renderFullDetails(scopeReports);
     renderStatusTab();
   }
 
-  function exportCsv() {
-    var items = getPeriodReports(getPeriodDates(), state.activeTab === 'details');
-    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'MaCongViec', 'HangMuc', 'TrangThaiAI', 'ViTri', 'CongViec', 'VuongMac'];
-    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-    var lines = [hdr.join(',')];
-    items.forEach(function (r) {
-      var mp = r.manpower || {};
-      (r.workItems || [{}]).forEach(function (w) {
-        lines.push([r.date, r.contractor, r.reportedAt || '', mp.total || 0, mp.korean || 0, mp.manager || 0, mp.safety || 0, mp.worker || 0, mp.signal || 0, w.taskKey || '', w.category || '', statusLabel(w.status), w.location || '', w.text || '', w.blocker || ''].map(q).join(','));
-      });
-    });
-    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'LGITV4_Monitoring_' + state.mode + '_' + state.anchorDate + '.csv';
-    a.click();
-    toast('Đã xuất báo cáo CSV');
-  }
-
-  function copySummary() {
-    var dates = getPeriodDates();
-    var items = getPeriodReports(dates, false);
-    if (!items.length) return toast('Không có dữ liệu để copy');
-    var linked = groupLinkedTasks(items);
-    var lines = ['TỔNG HỢP GIÁM SÁT LGIT-V4 (' + $('periodLabel').textContent + ')', 'Công việc duy nhất: ' + linked.length + ' · Báo cáo nhà thầu: ' + items.length, ''];
-    items.forEach(function (r) {
-      lines.push('• ' + fmtDM(r.date) + ' | ' + r.contractor + ': ' + r.manpower.total + ' người');
-      (r.workItems || []).forEach(function (w) {
-        lines.push('   - [' + w.category + '] ' + w.text);
-      });
-    });
-    navigator.clipboard.writeText(lines.join('\n')).then(function () { toast('Đã copy tóm tắt!'); });
+  function scrollToMaster() {
+    var el = $('masterTableBox');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function switchTab(name) {
@@ -767,18 +734,54 @@
     $('sidebar').classList.remove('open');
   }
 
+  function exportCsv() {
+    var items = getScopeReports(getPeriodDates());
+    var hdr = ['Ngay', 'NhaThau', 'GioBao', 'Total', 'KR', 'Manager', 'Safety', 'Worker', 'Signal', 'HangMuc', 'TrangThaiAI', 'ViTri', 'CongViec'];
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var lines = [hdr.join(',')];
+    items.forEach(function (r) {
+      var mp = r.manpower || {};
+      (r.workItems || [{}]).forEach(function (w) {
+        lines.push([r.date, r.contractor, r.reportedAt || '', mp.total || 0, mp.korean || 0, mp.manager || 0, mp.safety || 0, mp.worker || 0, mp.signal || 0, w.category || '', STATUS_LABEL[w.status] || '', w.location || '', w.text || ''].map(q).join(','));
+      });
+    });
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'LGITV4_DailyReport_' + state.mode + '_' + state.anchorDate + '.csv';
+    a.click();
+    toast('Đã xuất CSV');
+  }
+
+  function copySummary() {
+    var items = getScopeReports(getPeriodDates());
+    if (!items.length) return toast('Không có dữ liệu');
+    var lines = ['TỔNG HỢP LGIT-V4 (' + $('periodLabel').textContent + ')', ''];
+    items.forEach(function (r) {
+      lines.push('• ' + fmtDM(r.date) + ' | ' + r.contractor + ': ' + r.manpower.total + ' người');
+      (r.workItems || []).forEach(function (w) { lines.push('   - [' + w.category + '] ' + w.text); });
+    });
+    navigator.clipboard.writeText(lines.join('\n')).then(function () { toast('Đã copy tóm tắt Zalo'); });
+  }
+
   function bindEvents() {
     $('btnMobileMenu').addEventListener('click', function () { $('sidebar').classList.toggle('open'); });
     document.querySelectorAll('.nav-item').forEach(function (n) {
       n.addEventListener('click', function () { switchTab(n.getAttribute('data-tab')); });
     });
-    $('btnGoDetails').addEventListener('click', function () { switchTab('details'); });
+    $('btnOpenAllDetails').addEventListener('click', function () { switchTab('details'); });
+    $('btnRefresh').addEventListener('click', function () { loadFreshData(true); });
 
     document.querySelectorAll('.seg-btn').forEach(function (b) {
-      b.addEventListener('click', function () { state.mode = b.getAttribute('data-mode'); renderAll(); });
+      b.addEventListener('click', function () {
+        state.mode = b.getAttribute('data-mode');
+        state.selectedDay = '';
+        renderAll();
+      });
     });
 
     $('btnPrevPeriod').addEventListener('click', function () {
+      state.selectedDay = '';
       if (state.mode === 'day') state.anchorDate = addDays(state.anchorDate, -1);
       else if (state.mode === 'week') state.anchorDate = addDays(state.anchorDate, -7);
       else { var d = parseIso(state.monthAnchor + '-01'); d.setMonth(d.getMonth() - 1); state.monthAnchor = d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
@@ -786,35 +789,19 @@
     });
 
     $('btnNextPeriod').addEventListener('click', function () {
+      state.selectedDay = '';
       if (state.mode === 'day') state.anchorDate = addDays(state.anchorDate, 1);
       else if (state.mode === 'week') state.anchorDate = addDays(state.anchorDate, 7);
       else { var d = parseIso(state.monthAnchor + '-01'); d.setMonth(d.getMonth() + 1); state.monthAnchor = d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
       renderAll();
     });
 
-    $('btnPrevMonth').addEventListener('click', function () {
-      var d = parseIso(state.monthAnchor + '-01'); d.setMonth(d.getMonth() - 1);
-      state.monthAnchor = d.getFullYear() + '-' + pad2(d.getMonth() + 1); renderAll();
-    });
+    $('filterContractor').addEventListener('change', function () { state.selectedRowId = ''; renderAll(); });
+    $('filterSearch').addEventListener('input', function () { renderAll(); });
 
-    $('btnNextMonth').addEventListener('click', function () {
-      var d = parseIso(state.monthAnchor + '-01'); d.setMonth(d.getMonth() + 1);
-      state.monthAnchor = d.getFullYear() + '-' + pad2(d.getMonth() + 1); renderAll();
-    });
+    $('btnClearDayFilter').addEventListener('click', function () { state.selectedDay = ''; renderAll(); });
+    $('btnClearCatFilter').addEventListener('click', function () { state.selectedCategory = ''; renderAll(); });
 
-    $('filterContractor').addEventListener('change', renderAll);
-    $('filterSearch').addEventListener('input', renderAll);
-    $('filterStatus').addEventListener('change', renderAll);
-    $('chartSeriesMode').addEventListener('change', renderAll);
-    $('summaryMode').addEventListener('change', renderAll);
-
-    $('btnToggleView').addEventListener('click', function () {
-      state.viewMode = state.viewMode === 'cards' ? 'table' : 'cards';
-      this.textContent = state.viewMode === 'cards' ? 'Dạng bảng' : 'Dạng thẻ';
-      renderDetailReports(getPeriodReports(getPeriodDates(), true));
-    });
-
-    $('btnRefresh').addEventListener('click', function () { loadFreshData(true); });
     $('btnExportCsv').addEventListener('click', exportCsv);
     $('btnCopySummary').addEventListener('click', copySummary);
   }

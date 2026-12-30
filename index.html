@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LGIT-V4 Daily Report — Bảng giám sát công việc &amp; nhân lực</title>
+  <title>LGIT V4 Daily Report — Tổng quan công việc &amp; nhân lực</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="mobile-bar">
     <div style="display:flex;align-items:center;gap:8px;font-weight:800">
       <span class="brand-badge" style="width:30px;height:30px;font-size:12px">V4</span>
-      LGIT V4 Monitoring
+      LGIT V4 Daily Report
     </div>
-    <button class="btn btn-sm" id="btnMobileMenu" aria-label="Mở menu điều hướng">Menu</button>
+    <button class="btn btn-sm" id="btnMobileMenu" aria-label="Mở menu">Menu</button>
   </div>
 
   <div class="layout">
@@ -21,37 +21,36 @@
         <div class="brand-badge">V4</div>
         <div>
           <div class="brand-title">LGIT V4</div>
-          <div class="brand-sub">MONITORING ONLY</div>
+          <div class="brand-sub">DAILY REPORT</div>
         </div>
       </div>
 
       <div class="project-pill">
-        <div class="project-pill-label">Nhóm nguồn Zalo</div>
+        <div class="project-pill-label">Dự án</div>
         <div class="project-pill-name" id="projectName">LGITV4-TT CHUNG</div>
-        <div class="ro-badge">Chế độ chỉ xem · AI cập nhật</div>
       </div>
 
       <div class="nav-label">Giám sát</div>
       <nav class="nav-list">
         <button class="nav-item active" data-tab="overview">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
           Tổng quan
         </button>
         <button class="nav-item" data-tab="details">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
           Báo cáo chi tiết
         </button>
         <button class="nav-item" data-tab="status">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          Tình trạng cập nhật
+          Tình trạng dữ liệu
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="avatar-cm">AI</div>
-        <div style="min-width:0">
+        <div class="avatar-cm">CM</div>
+        <div>
           <div class="sidebar-footer-title">LG-CM-ZEIT-SUB</div>
-          <div class="sidebar-footer-sub" id="sidebarSync">Cập nhật: —</div>
+          <div class="sidebar-footer-sub">Chỉ xem báo cáo</div>
         </div>
       </div>
     </aside>
@@ -59,147 +58,122 @@
     <main class="main">
       <header class="page-header">
         <div>
-          <div class="freshness-row">
-            <span class="freshness-pill" id="freshnessPill">
-              <span class="fresh-dot"></span>
-              <span id="freshnessText">Đang tải dữ liệu...</span>
-            </span>
-          </div>
           <h1 class="page-title" id="pageTitle">Tổng quan công việc &amp; nhân lực</h1>
-          <p class="page-sub" id="pageSub">Dữ liệu được AI tự động tổng hợp từ Zalo — giao diện thuần giám sát (chỉ đọc)</p>
+          <p class="page-sub" id="pageSub">Đọc nhanh tổng quan · bấm dòng để mở chi tiết</p>
         </div>
-        <div class="header-actions">
-          <button class="btn" id="btnRefresh" title="Tải lại file JSON mới nhất">Tải lại</button>
-          <button class="btn" id="btnCopySummary">Copy tóm tắt</button>
-          <button class="btn btn-primary" id="btnExportCsv">Xuất CSV</button>
-        </div>
+        <button class="ai-sync-pill" id="btnRefresh" title="Bấm để tải lại dữ liệu mới nhất từ Git">
+          <span class="ai-dot"></span>
+          <span>
+            <span class="ai-sync-label">AI cập nhật dữ liệu</span>
+            <strong class="ai-sync-time" id="aiSyncTime">—</strong>
+          </span>
+        </button>
       </header>
 
-      <!-- GLOBAL MONITORING FILTER BAR -->
+      <!-- UNIFIED READ-ONLY FILTER BAR -->
       <div class="toolbar" id="globalFilterBar">
-        <span class="toolbar-label">Khoảng thời gian</span>
-        <div class="segmented" role="tablist" aria-label="Chế độ xem thời gian">
+        <div class="segmented" role="tablist" aria-label="Khoảng thời gian">
           <button class="seg-btn" data-mode="day" role="tab" aria-selected="false">Ngày</button>
           <button class="seg-btn active" data-mode="week" role="tab" aria-selected="true">Tuần</button>
           <button class="seg-btn" data-mode="month" role="tab" aria-selected="false">Tháng</button>
         </div>
 
         <div class="period-nav">
-          <button id="btnPrevPeriod" aria-label="Khoảng thời gian trước">&lsaquo;</button>
+          <button id="btnPrevPeriod" aria-label="Khoảng trước">&lsaquo;</button>
           <span class="period-text" id="periodLabel">—</span>
-          <button id="btnNextPeriod" aria-label="Khoảng thời gian sau">&rsaquo;</button>
+          <button id="btnNextPeriod" aria-label="Khoảng sau">&rsaquo;</button>
         </div>
 
         <select id="filterContractor" aria-label="Lọc theo nhà thầu">
           <option value="">Tất cả nhà thầu</option>
         </select>
 
-        <span class="hint-pill">
-          <span class="hint-dot"></span>
-          <span id="modeHintText">Chế độ Tuần: xem từng ngày · Chọn Tháng để gom theo tuần</span>
-        </span>
+        <div class="search-wrap">
+          <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="text" id="filterSearch" placeholder="Tìm process, vị trí, trục, nhà thầu..." aria-label="Tìm kiếm">
+        </div>
+
+        <span class="ro-hint">Chỉ thay đổi cách xem</span>
       </div>
 
-      <!-- TAB 1: OVERVIEW -->
+      <!-- TAB 1: OVERVIEW (MOCKUP 1:1) -->
       <section id="panel-overview" class="panel active">
-        <div id="alertsStrip" class="alerts-strip" aria-live="polite"></div>
-
         <div class="kpi-grid" id="kpiGrid"></div>
 
-        <div class="grid-2">
+        <div class="mid-grid">
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title" id="mainChartTitle">Biểu đồ nhân lực theo tuần</h2>
-                <p class="card-sub" id="mainChartSub">Tổng người theo từng ngày · chỉ tính ngày có báo cáo</p>
+                <h2 class="card-title" id="chartTitle">Quân số theo ngày</h2>
+                <p class="card-sub" id="chartSub">Bấm cột để mở báo cáo theo ngày và nhà thầu</p>
               </div>
-              <select id="chartSeriesMode" aria-label="Kiểu hiển thị biểu đồ">
-                <option value="total">Tổng hợp</option>
-                <option value="stacked">Tách theo nhà thầu</option>
-              </select>
+              <button class="chip-clear" id="btnClearDayFilter" style="display:none"></button>
             </div>
             <div class="chart-box" id="mainChart"></div>
-            <div class="chart-foot" id="mainChartFoot"></div>
           </div>
 
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title" id="summaryTitle">Tóm tắt hạng mục công việc</h2>
-                <p class="card-sub" id="summarySub">Phân biệt công việc duy nhất (liên kết nhiều ngày) với lượt báo cáo</p>
+                <h2 class="card-title">Tóm tắt công việc theo hạng mục</h2>
+                <p class="card-sub">Bấm một nhóm để mở danh sách process, vị trí, nhà thầu</p>
               </div>
-              <select id="summaryMode" aria-label="Kiểu gom công việc">
-                <option value="unique">Công việc duy nhất</option>
-                <option value="mentions">Lượt trong báo cáo</option>
-                <option value="status">Theo trạng thái AI</option>
-              </select>
+              <button class="chip-clear" id="btnClearCatFilter" style="display:none"></button>
             </div>
-            <div id="workSummaryBox"></div>
+            <div id="categorySummary"></div>
           </div>
         </div>
 
-        <div class="card" id="monthlyCard">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Biểu đồ nhân lực theo tháng</h2>
-              <p class="card-sub">Gom quân số theo tuần trong tháng · hiển thị trung bình và đỉnh của các ngày có báo cáo</p>
-            </div>
-            <div class="period-nav">
-              <button id="btnPrevMonth" aria-label="Tháng trước">&lsaquo;</button>
-              <span class="period-text" id="monthLabel">Tháng 12/2026</span>
-              <button id="btnNextMonth" aria-label="Tháng sau">&rsaquo;</button>
-            </div>
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Báo cáo chi tiết</h2>
+            <p class="section-sub" id="detailSubtitle">Bấm một dòng để xem đầy đủ process, vị trí và nguồn</p>
           </div>
-          <div class="chart-box" id="monthChart"></div>
-          <div class="chart-foot">
-            <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#3b9eff;margin-right:6px"></span>
-            TB nhân lực theo tuần (không cộng dồn quân số ngày để tránh đếm lặp nhân sự).
-          </div>
+          <div class="active-chips" id="activeChips"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Theo dõi đầu việc duy nhất liên kết qua nhiều ngày</h2>
-              <p class="card-sub">Tự động gom các công việc lặp lại qua nhiều ngày theo vị trí &amp; nhà thầu · việc "Chờ hỗ trợ" luôn đưa lên đầu</p>
+        <div class="split-grid">
+          <div class="card table-card">
+            <div class="table-wrap" id="masterTableBox"></div>
+            <div class="table-footer">
+              <button class="link-btn" id="btnOpenAllDetails">Mở tất cả báo cáo trong khoảng này &rarr;</button>
+              <span class="muted-small" id="masterCountLabel"></span>
             </div>
-            <button class="btn btn-sm" id="btnGoDetails">Xem đầy đủ từng ngày &rarr;</button>
           </div>
-          <div id="linkedTasksTable"></div>
+
+          <aside class="card inspector-card" aria-label="Chi tiết hạng mục">
+            <div class="inspector-head">
+              <h3 class="card-title">Chi tiết hạng mục</h3>
+              <p class="card-sub">Bấm dòng bên trái để đổi nội dung</p>
+            </div>
+            <div id="inspectorBody"></div>
+          </aside>
         </div>
       </section>
 
-      <!-- TAB 2: DETAILS -->
+      <!-- TAB 2: FULL DETAILS & EXPORT -->
       <section id="panel-details" class="panel">
-        <div class="reports-toolbar">
+        <div class="section-head" style="margin-top:0">
           <div>
-            <strong style="font-size:15px">Báo cáo chi tiết từng nhà thầu</strong>
-            <div class="page-sub">Bấm <em>Xem tin gốc Zalo</em> để đối chiếu nguyên văn · dữ liệu chỉ đọc, không chỉnh sửa trên web.</div>
+            <h2 class="section-title">Toàn bộ báo cáo theo nhà thầu</h2>
+            <p class="section-sub">Xem đầy đủ quân số chi tiết (KR, QL, AT, CN, Signal), đầu việc &amp; tin gốc Zalo</p>
           </div>
           <div class="stack-row">
-            <input type="text" id="filterSearch" placeholder="Tìm khu vực, trục, công việc..." aria-label="Tìm kiếm báo cáo">
-            <select id="filterStatus" aria-label="Lọc theo trạng thái">
-              <option value="">Mọi trạng thái</option>
-              <option value="cho_ho_tro">Chờ hỗ trợ</option>
-              <option value="ai_chua_xac_dinh">AI chưa xác định</option>
-              <option value="dang_lam">Đang làm</option>
-              <option value="hoan_thanh">Hoàn thành</option>
-              <option value="chua_bat_dau">Chưa bắt đầu</option>
-            </select>
-            <button class="btn btn-sm" id="btnToggleView">Dạng bảng</button>
+            <button class="btn btn-sm" id="btnCopySummary">Copy tóm tắt Zalo</button>
+            <button class="btn btn-sm btn-primary" id="btnExportCsv">Xuất CSV</button>
           </div>
         </div>
-        <div id="reportsContainer"></div>
+        <div id="fullDetailsContainer"></div>
       </section>
 
-      <!-- TAB 3: AI SYNC STATUS (READ-ONLY) -->
+      <!-- TAB 3: DATA STATUS (READ-ONLY) -->
       <section id="panel-status" class="panel">
-        <div class="grid-equal">
+        <div class="mid-grid">
           <div class="card">
             <div class="card-head">
               <div>
                 <h2 class="card-title">Độ phủ báo cáo theo ngày &amp; nhà thầu</h2>
-                <p class="card-sub">Kiểm tra nhanh ngày nào đã nhận đủ 3 nhà thầu hoặc còn thiếu báo cáo</p>
+                <p class="card-sub">Ngày có báo cáo vs ngày thiếu nhà thầu</p>
               </div>
             </div>
             <div id="coverageMatrix"></div>
@@ -208,25 +182,19 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Quy ước hiển thị &amp; phân loại số liệu</h2>
-                <p class="card-sub">Đảm bảo quản lý đọc đúng chỉ số, không hiểu nhầm nhóm chồng chéo</p>
+                <h2 class="card-title">Đầu việc duy nhất liên kết nhiều ngày</h2>
+                <p class="card-sub">Phân biệt lượt báo cáo hàng ngày với công việc duy nhất</p>
               </div>
             </div>
-            <ul class="rules-list">
-              <li><strong>Web thuần giám sát:</strong> không có ô nhập liệu, không lưu GitHub token trên trình duyệt. Mọi cập nhật do AI tổng hợp từ Zalo và đẩy trực tiếp vào <code>data/reports.json</code>.</li>
-              <li><strong>Thuộc tính Hàn Quốc (KR):</strong> hiển thị tách biệt kèm ghi chú nguồn của từng nhà thầu để tránh hiểu nhầm KR và Manager/Worker luôn loại trừ nhau.</li>
-              <li><strong>Lượt báo cáo vs Công việc duy nhất:</strong> cùng một hạng mục làm trong 3 ngày được tính là <em>1 công việc duy nhất (3 lượt báo cáo)</em>.</li>
-              <li><strong>Trạng thái tiến độ:</strong> khi tin nhắn Zalo không ghi rõ hoàn thành hay vướng mắc, hiển thị <em>AI chưa xác định</em> thay vì tự suy đoán.</li>
-              <li><strong>Ngày không có báo cáo:</strong> vẽ khung nét đứt và không tính vào mẫu số trung bình tuần/tháng (khác với ngày quân số = 0).</li>
-            </ul>
+            <div id="uniqueTasksBox"></div>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" style="margin-top:16px">
           <div class="card-head">
             <div>
-              <h2 class="card-title">Nhật ký đồng bộ của AI (chỉ đọc)</h2>
-              <p class="card-sub">Ghi nhận thời điểm AI lấy tin từ Zalo và cập nhật lên hệ thống</p>
+              <h2 class="card-title">Nhật ký AI cập nhật dữ liệu</h2>
+              <p class="card-sub">Chỉ đọc · mọi cập nhật đẩy tự động từ Zalo vào Git</p>
             </div>
           </div>
           <div id="syncLogList"></div>
