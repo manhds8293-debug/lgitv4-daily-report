@@ -11,7 +11,7 @@
     "WWT",
     "UT"
   ],
-  "updatedAt": "2026-12-30T11:01:14+07:00",
+  "updatedAt": "2026-12-31T08:15:32+07:00",
   "reports": [
     {
       "id": "2026-12-28__DOOWON",
@@ -628,9 +628,234 @@
         }
       ],
       "raw": "2026년 12 월 30\nCông ty : Shinbo\n\nManagers : 18\nWorkers :  26\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ WWT tầng 2\n+ Production tầng mái :\n (X2-8, Y1-10), (X13-18, Y10-18)\n+ UT tầng mái\n__________________\nTOTAL:  44명"
+    },
+    {
+      "id": "2026-12-31__DOOWON",
+      "date": "2026-12-31",
+      "contractor": "DOOWON",
+      "reportedAt": "08:07",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 23,
+        "korean": 3,
+        "manager": 5,
+        "safety": 2,
+        "worker": 11,
+        "signal": 2,
+        "other": 0
+      },
+      "krNote": "KR tách dòng riêng (3 + 5 + 2 + 11 + 2 = 23)",
+      "zones": [
+        "Toà sản xuất 1F: X13-X22/Y17-Y19",
+        "2F: X8-X13/Y3-Y5",
+        "RF: X13-X24/Y10-Y17"
+      ],
+      "tasks": [
+        "Lắp ống CD âm sàn cho chiếu sáng",
+        "Lắp đặt tiếp địa",
+        "Lắp đèn trần"
+      ],
+      "workItems": [
+        {
+          "id": "31_dw_1",
+          "taskKey": "DW_SX_CD_CHIEU_SANG",
+          "taskTitle": "Toà SX — Ống CD âm sàn chiếu sáng",
+          "text": "Lắp ống CD âm sàn cho chiếu sáng",
+          "category": "Ống & box",
+          "location": "Toà SX · 1F X13-X22/Y17-Y19, 2F X8-X13/Y3-Y5, RF X13-X24/Y10-Y17",
+          "areas": [
+            {
+              "building": "Toà sản xuất",
+              "floor": "1F",
+              "axes": "X13-X22 / Y17-Y19"
+            },
+            {
+              "building": "Toà sản xuất",
+              "floor": "2F",
+              "axes": "X8-X13 / Y3-Y5"
+            },
+            {
+              "building": "Toà sản xuất",
+              "floor": "RF",
+              "axes": "X13-X24 / Y10-Y17"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        },
+        {
+          "id": "31_dw_2",
+          "taskKey": "DW_SX_TIEP_DIA",
+          "taskTitle": "Toà SX — Tiếp địa chống sét",
+          "text": "Lắp đặt tiếp địa",
+          "category": "Tiếp địa",
+          "location": "Toà sản xuất · RF X13-X24/Y10-Y17",
+          "areas": [
+            {
+              "building": "Toà sản xuất",
+              "floor": "RF",
+              "axes": "X13-X24 / Y10-Y17"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        },
+        {
+          "id": "31_dw_3",
+          "taskKey": "DW_SX_DEN_TRAN",
+          "taskTitle": "Toà SX — Lắp đèn trần",
+          "text": "Lắp đèn trần",
+          "category": "Ống & box",
+          "location": "Toà SX · 1F X13-X22/Y17-Y19, 2F X8-X13/Y3-Y5",
+          "areas": [
+            {
+              "building": "Toà sản xuất",
+              "floor": "1F",
+              "axes": "X13-X22 / Y17-Y19"
+            },
+            {
+              "building": "Toà sản xuất",
+              "floor": "2F",
+              "axes": "X8-X13 / Y3-Y5"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        }
+      ],
+      "raw": "DOOWON\n31/12/2026\n* Total: 23\n* Korean: 3\n* Manager:5\n* Safety :2\n*Worker: 11\n*Signal: 2\nKhu vực làm việc: Toà sản xuất\n+1F x13.22_Y17.19\n+2F. x8.13_Y.3.5\n+RF. x13.24_Y10.17\nCông việc:\nLắp ống CD âm sàn cho chiếu  sáng,lắp đặt tiếp địa, lắp đèn trần"
+    },
+    {
+      "id": "2026-12-31__DAEMYOUNG",
+      "date": "2026-12-31",
+      "contractor": "Daemyoung",
+      "reportedAt": "07:45",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 13,
+        "korean": 0,
+        "manager": 6,
+        "safety": 0,
+        "worker": 7,
+        "signal": 0,
+        "other": 0
+      },
+      "krNote": "Chỉ báo 2 nhóm: Managers (6) + Workers (7) = 13",
+      "zones": [
+        "1F toà 201 (Y1/X2, Y1/X7)",
+        "2F/201 (Y4-Y6, Y6-Y8)"
+      ],
+      "tasks": [
+        "1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.",
+        "2F/201 đục ống CD cột Y4-Y6. Tiếp tục đặt Box từ Y6-Y8."
+      ],
+      "workItems": [
+        {
+          "id": "31_dm_1",
+          "taskKey": "DM_1F_201_CD_BOX",
+          "taskTitle": "1F tòa 201 — Ống CD & box ổ cắm/đèn",
+          "text": "1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.",
+          "category": "Ống & box",
+          "location": "1F toà 201 (Y1/X2, Y1/X7)",
+          "areas": [
+            {
+              "building": "Tòa 201 / Office",
+              "floor": "1F",
+              "axes": "Y1/X2, Y1/X7"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        },
+        {
+          "id": "31_dm_2",
+          "taskKey": "DM_2F_201_CD_BOX",
+          "taskTitle": "2F/201 — Đục ống CD & đặt box cột Y4-Y8",
+          "text": "2F/201 đục ống CD cột Y4-Y6. Tiếp tục đặt Box từ Y6-Y8.",
+          "category": "Ống & box",
+          "location": "2F/201 (Y4-Y8)",
+          "areas": [
+            {
+              "building": "Tòa 201 / Office",
+              "floor": "2F",
+              "axes": "Y4-Y6 & Y6-Y8"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        }
+      ],
+      "raw": "2026년 12 월 31\nCông ty : Daemyoung\n\nManagers : 6\nWorkers :  7\nJob\n+ 1F toà 201 trục Y1/X2, Y1/X7 hoàn thiện ống CD vào cột.\n+ 2F/201 đục ống CD cột Y4-Y6. + Tiếp tục đặt Box từ Y6-Y8.\n__________________\nTOTAL:  13명"
+    },
+    {
+      "id": "2026-12-31__SHINBO",
+      "date": "2026-12-31",
+      "contractor": "Shinbo",
+      "reportedAt": "07:41",
+      "source": "Zalo (LGITV4-TT CHUNG)",
+      "manpower": {
+        "total": 45,
+        "korean": 0,
+        "manager": 19,
+        "safety": 0,
+        "worker": 26,
+        "signal": 0,
+        "other": 0
+      },
+      "krNote": "Chỉ báo 2 nhóm: Managers (19) + Workers (26) = 45",
+      "zones": [
+        "WWT tầng mái",
+        "Production tầng mái (X2-8, Y1-10) & (X13-18, Y10-18)",
+        "UT tầng mái",
+        "PIT (X22-24, Y3-5)"
+      ],
+      "tasks": [
+        "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT RF, Production RF X2-8/Y1-10 & X13-18/Y10-18, UT RF, PIT X22-24/Y3-5)"
+      ],
+      "workItems": [
+        {
+          "id": "31_sb_1",
+          "taskKey": "SB_RUOT_GA_BOX",
+          "taskTitle": "Ống mềm ruột gà & box đầu báo âm sàn",
+          "text": "Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn (WWT RF, Production RF X2-8/Y1-10 & X13-18/Y10-18, UT RF, PIT X22-24/Y3-5)",
+          "category": "Ống & box",
+          "location": "WWT RF · Production RF · UT RF · PIT (X22-24/Y3-5)",
+          "areas": [
+            {
+              "building": "WWT",
+              "floor": "RF",
+              "axes": "Tầng mái WWT"
+            },
+            {
+              "building": "Toà sản xuất",
+              "floor": "RF",
+              "axes": "X2-X8 / Y1-Y10 & X13-X18 / Y10-Y18"
+            },
+            {
+              "building": "UT",
+              "floor": "RF",
+              "axes": "Tầng mái UT"
+            },
+            {
+              "building": "Toà sản xuất",
+              "floor": "PIT",
+              "axes": "X22-X24 / Y3-Y5"
+            }
+          ],
+          "status": "ai_chua_xac_dinh",
+          "blocker": ""
+        }
+      ],
+      "raw": "2026년 12 월 31\nCông ty : Shinbo\n\nManagers : 19\nWorkers :  26\nJob\n+ Trải ống mềm ruột gà kết nối lắp đặt box đầu báo âm sàn\n+ WWT tầng mái\n+ Production tầng mái :\n (X2-8, Y1-10), (X13-18, Y10-18)\n+ UT tầng mái\n+ PIT (X22-24, Y3-5)\n__________________\nTOTAL:  45명"
     }
   ],
   "syncLog": [
+    {
+      "at": "2026-12-31T08:15:00+07:00",
+      "status": "OK",
+      "coverage": "3/3 nhà thầu ngày 31/12",
+      "summary": "Đồng bộ Zalo 31/12/2026: Shinbo 45 (+1), DOOWON 23 (-1), Daemyoung 13 (-3) — Tổng 81 người; giao trục RF X13–X18 / Y10–Y17"
+    },
     {
       "at": "2026-12-30T11:00:00+07:00",
       "status": "OK",
